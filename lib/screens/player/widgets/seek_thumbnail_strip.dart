@@ -7,7 +7,7 @@ import '../../../models/videoshot.dart';
 import '../../../services/api/videoshot_api.dart';
 import '../../../services/frame_service.dart';
 
-/// Netflix 式縮圖列與進度預覽 Overlay
+/// 快退快進的進度條與預覽卡片 Overlay（卡片跟著進度位置平移）
 class SeekThumbnailStrip extends StatefulWidget {
   final VideoshotData? videoshotData;
   final Duration previewPosition;
@@ -27,9 +27,30 @@ class SeekThumbnailStrip extends StatefulWidget {
 }
 
 class _SeekThumbnailStripState extends State<SeekThumbnailStrip> {
+  /// 沒有雪碧圖時，抽幀以這個間隔為一格（同一格內不重抽）
+  static const int _noSpriteStepMs = 2000;
+
+  static const double _sidePad = 80;
+  static const double _labelGap = 24;
+  static const double _barBottom = 36;
+  static const double _barRowHeight = 28;
+
+  static const TextStyle _labelStyle = TextStyle(
+    color: Colors.white,
+    fontSize: 18,
+    fontWeight: FontWeight.bold,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
   Timer? _debounceTimer;
   Uint8List? _realFrameBytes;
   int? _currentFrameIndex;
+
+  bool get _hasSprite =>
+      widget.videoshotData != null && widget.videoshotData!.frameCount > 0;
+
+  bool get _hasFrameUrl =>
+      widget.previewFrameUrl != null && widget.previewFrameUrl!.isNotEmpty;
 
   @override
   void initState() {
@@ -43,7 +64,11 @@ class _SeekThumbnailStripState extends State<SeekThumbnailStrip> {
     if (widget.previewPosition != oldWidget.previewPosition ||
         widget.videoshotData != oldWidget.videoshotData ||
         widget.previewFrameUrl != oldWidget.previewFrameUrl) {
-      _checkFrameUpdate();
+      _checkFrameUpdate(
+        force:
+            widget.videoshotData != oldWidget.videoshotData ||
+            widget.previewFrameUrl != oldWidget.previewFrameUrl,
+      );
     }
   }
 
@@ -53,39 +78,44 @@ class _SeekThumbnailStripState extends State<SeekThumbnailStrip> {
     super.dispose();
   }
 
+  /// 預覽位置對應的格索引：有雪碧圖用雪碧圖幀，沒有就每 2 秒一格
+  int _indexAt(Duration pos) {
+    if (_hasSprite) return widget.videoshotData!.indexAt(pos, widget.duration);
+    return pos.inMilliseconds ~/ _noSpriteStepMs;
+  }
+
+  Duration _timeOfIndex(int k) {
+    if (_hasSprite) {
+      return widget.videoshotData!.timeOfIndex(k, widget.duration);
+    }
+    return Duration(milliseconds: k * _noSpriteStepMs);
+  }
+
   void _checkFrameUpdate({bool force = false}) {
-    final vs = widget.videoshotData;
-    if (vs == null) {
-      _debounceTimer?.cancel();
-      _realFrameBytes = null;
-      _currentFrameIndex = null;
-      return;
-    }
+    final k = _indexAt(widget.previewPosition);
+    if (!force && k == _currentFrameIndex) return;
 
-    final k = vs.indexAt(widget.previewPosition, widget.duration);
-    if (force || k != _currentFrameIndex) {
-      _debounceTimer?.cancel();
-      // 位置改變時先回到雪碧圖（只在 initState／didUpdateWidget 呼叫，之後必定重建）
-      _realFrameBytes = null;
-      _currentFrameIndex = k;
+    _debounceTimer?.cancel();
+    _currentFrameIndex = k;
+    // 有雪碧圖時位置一變就回到雪碧圖；沒有雪碧圖時保留上一張抽幀，
+    // 避免按住快轉時卡片一直變空白（只在 initState／didUpdateWidget 呼叫，之後必定重建）
+    if (_hasSprite) _realFrameBytes = null;
 
-      // 停止變動 400ms 後擷取真實畫面幀
-      _debounceTimer = Timer(const Duration(milliseconds: 400), () async {
-        if (!mounted) return;
-        final url = widget.previewFrameUrl;
-        if (url == null || url.isEmpty) return;
+    final url = widget.previewFrameUrl;
+    if (url == null || url.isEmpty) return;
 
-        final targetK = k;
-        final targetTime = vs.timeOfIndex(targetK, widget.duration);
-        final bytes = await FrameService.getFrame(url, targetTime);
-
-        if (mounted && bytes != null && _currentFrameIndex == targetK) {
-          setState(() {
-            _realFrameBytes = bytes;
-          });
-        }
-      });
-    }
+    // 停止變動後擷取真實畫面幀；沒有雪碧圖時等待較短，讓預覽跟得上
+    final delay = _hasSprite
+        ? const Duration(milliseconds: 400)
+        : const Duration(milliseconds: 150);
+    _debounceTimer = Timer(delay, () async {
+      if (!mounted) return;
+      final targetK = k;
+      final bytes = await FrameService.getFrame(url, _timeOfIndex(targetK));
+      if (mounted && bytes != null && _currentFrameIndex == targetK) {
+        setState(() => _realFrameBytes = bytes);
+      }
+    });
   }
 
   @override
@@ -94,12 +124,19 @@ class _SeekThumbnailStripState extends State<SeekThumbnailStrip> {
     final screenW = size.width;
     final screenH = size.height;
 
-    // 畫面下方約 45% 高度起，覆蓋縮圖列與進度條區域
+    // 畫面下方約 45% 高度起，覆蓋預覽卡片與進度條區域
     final overlayH = screenH * 0.55;
 
     final totalMs = widget.duration.inMilliseconds;
     final posMs = widget.previewPosition.inMilliseconds;
     final progress = totalMs > 0 ? (posMs / totalMs).clamp(0.0, 1.0) : 0.0;
+
+    // 進度條的水平範圍：左右留白 80，兩側時間標籤固定寬度（以總長的字串量測），
+    // 讓預覽卡片與標記點能精確對齊進度位置
+    final labelW = _labelWidth(context);
+    final barLeft = _sidePad + labelW + _labelGap;
+    final barWidth = (screenW - 2 * barLeft).clamp(0.0, screenW);
+    final markerX = barLeft + barWidth * progress;
 
     return Positioned(
       left: 0,
@@ -126,28 +163,28 @@ class _SeekThumbnailStripState extends State<SeekThumbnailStrip> {
           child: ClipRect(
             child: Stack(
               children: [
-                // 縮圖列 (有縮圖資料時顯示)
-                if (widget.videoshotData != null &&
-                    widget.videoshotData!.frameCount > 0)
-                  _buildThumbnailStrip(screenW, screenH),
+                // 預覽卡片：跟著進度位置水平平移
+                if (_hasSprite || _hasFrameUrl)
+                  _buildPreviewCard(screenW, markerX),
 
                 // 下方進度條 (留白 80，左邊預覽時間，右邊總長)
                 Positioned(
-                  left: 80,
-                  right: 80,
-                  bottom: 36,
+                  left: _sidePad,
+                  right: _sidePad,
+                  bottom: _barBottom,
+                  height: _barRowHeight,
                   child: Row(
                     children: [
-                      Text(
-                        _formatDuration(widget.previewPosition),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                      SizedBox(
+                        width: labelW,
+                        child: Text(
+                          _formatDuration(widget.previewPosition),
+                          style: _labelStyle,
+                          maxLines: 1,
+                          softWrap: false,
                         ),
                       ),
-                      const SizedBox(width: 24),
+                      const SizedBox(width: _labelGap),
                       Expanded(
                         child: Container(
                           height: 4,
@@ -167,17 +204,32 @@ class _SeekThumbnailStripState extends State<SeekThumbnailStrip> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 24),
-                      Text(
-                        _formatDuration(widget.duration),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                      const SizedBox(width: _labelGap),
+                      SizedBox(
+                        width: labelW,
+                        child: Text(
+                          _formatDuration(widget.duration),
+                          style: _labelStyle,
+                          textAlign: TextAlign.right,
+                          maxLines: 1,
+                          softWrap: false,
                         ),
                       ),
                     ],
+                  ),
+                ),
+
+                // 進度位置標記點
+                Positioned(
+                  left: markerX - 7,
+                  bottom: _barBottom + _barRowHeight / 2 - 7,
+                  width: 14,
+                  height: 14,
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
                   ),
                 ),
               ],
@@ -188,126 +240,95 @@ class _SeekThumbnailStripState extends State<SeekThumbnailStrip> {
     );
   }
 
-  Widget _buildThumbnailStrip(double screenW, double screenH) {
-    final vs = widget.videoshotData!;
-    final k = vs.indexAt(widget.previewPosition, widget.duration);
+  /// 時間標籤寬度：以總長的字串量測（預覽時間的位數不會比總長多）
+  double _labelWidth(BuildContext context) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: _formatDuration(widget.duration),
+        style: _labelStyle,
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final w = tp.width.ceilToDouble() + 2;
+    tp.dispose();
+    return w;
+  }
 
-    // 尺寸規範：中間卡片寬 = 螢幕寬 × 0.24、兩側卡片寬 = 螢幕寬 × 0.2
-    final centerCardW = screenW * 0.24;
-    final centerCardH = centerCardW * 9 / 16;
-    final sideCardW = screenW * 0.20;
-    final sideCardH = sideCardW * 9 / 16;
-    const spacing = 16.0;
+  /// 預覽卡片：中心對齊進度位置，碰到畫面邊緣時停在邊緣內
+  Widget _buildPreviewCard(double screenW, double markerX) {
+    final cardW = screenW * 0.24;
+    final cardH = cardW * 9 / 16;
+    const edge = 24.0;
+    final maxLeft = screenW - cardW - edge;
+    final left = maxLeft <= edge
+        ? (screenW - cardW) / 2
+        : (markerX - cardW / 2).clamp(edge, maxLeft);
+    // 卡片底部在進度條上方 24
+    const bottom = _barBottom + _barRowHeight + 24;
 
-    // 縮圖垂直置中於畫面 60% 處 (相對於整個螢幕)
-    // Overlay 起始點為 0.45 * screenH，因此在 Overlay 內的垂直中心點為 0.15 * screenH
-    final cardCenterY = screenH * 0.15;
-    final centerLeft = (screenW - centerCardW) / 2;
+    final vs = widget.videoshotData;
+    final frameInfo = _hasSprite
+        ? vs!.frameAtIndex(_indexAt(widget.previewPosition))
+        : null;
 
-    final cards = <Widget>[];
-
-    // 繪製兩側卡片：左邊 3 張、右邊 3 張 (超出畫面部分自然被裁切)
-    for (int offset = -3; offset <= 3; offset++) {
-      if (offset == 0) continue; // 中間卡片稍後置頂繪製
-
-      final cardIndex = k + offset;
-      final frameInfo = vs.frameAtIndex(cardIndex);
-      // 邊界檢查：超出範圍不繪製 (審查紀錄 1)
-      if (frameInfo == null) continue;
-
-      double left;
-      if (offset < 0) {
-        // 左側卡片 (offset = -1, -2, -3)
-        left =
-            centerLeft -
-            spacing -
-            sideCardW +
-            (offset + 1) * (sideCardW + spacing);
-      } else {
-        // 右側卡片 (offset = 1, 2, 3)
-        left =
-            centerLeft +
-            centerCardW +
-            spacing +
-            (offset - 1) * (sideCardW + spacing);
-      }
-
-      final top = cardCenterY - sideCardH / 2;
-
-      cards.add(
-        Positioned(
-          left: left,
-          top: top,
-          width: sideCardW,
-          height: sideCardH,
-          child: Opacity(
-            opacity: 0.85,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: _buildSpriteCard(
-                frameInfo: frameInfo,
-                cardWidth: sideCardW,
-                cardHeight: sideCardH,
-                data: vs,
-              ),
+    return Positioned(
+      left: left,
+      bottom: bottom,
+      width: cardW,
+      height: cardH,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.white, width: 3),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.7),
+              blurRadius: 16,
+              spreadRadius: 2,
             ),
-          ),
+          ],
         ),
-      );
-    }
-
-    // 繪製中間卡片 (較大、白色 3px 外框、圓角 8)
-    final centerFrameInfo = vs.frameAtIndex(k);
-    if (centerFrameInfo != null) {
-      final centerTop = cardCenterY - centerCardH / 2;
-
-      cards.add(
-        Positioned(
-          left: centerLeft,
-          top: centerTop,
-          width: centerCardW,
-          height: centerCardH,
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.white, width: 3),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.7),
-                  blurRadius: 16,
-                  spreadRadius: 2,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const ColoredBox(color: Color(0xFF1E1E1E)),
+              // 雪碧圖底層
+              if (frameInfo != null)
+                _buildSpriteCard(
+                  frameInfo: frameInfo,
+                  cardWidth: cardW - 6,
+                  cardHeight: cardH - 6,
+                  data: vs!,
                 ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(5),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // 雪碧圖底層
-                  _buildSpriteCard(
-                    frameInfo: centerFrameInfo,
-                    cardWidth: centerCardW,
-                    cardHeight: centerCardH,
-                    data: vs,
-                  ),
-                  // 真實抽幀畫面層 (取得後覆蓋)
-                  if (_realFrameBytes != null)
-                    Image.memory(
-                      _realFrameBytes!,
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
-                      filterQuality: FilterQuality.medium,
+              // 真實抽幀畫面層 (取得後覆蓋)
+              if (_realFrameBytes != null)
+                Image.memory(
+                  _realFrameBytes!,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.medium,
+                ),
+              // 沒有雪碧圖、抽幀還沒回來
+              if (frameInfo == null && _realFrameBytes == null)
+                const Center(
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white54,
                     ),
-                ],
-              ),
-            ),
+                  ),
+                ),
+            ],
           ),
         ),
-      );
-    }
-
-    return Stack(clipBehavior: Clip.hardEdge, children: cards);
+      ),
+    );
   }
 
   Widget _buildSpriteCard({
