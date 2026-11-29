@@ -425,3 +425,24 @@
 | 結果 | `_SuggestionItem` 新增 `onMoveLeft`，建議、歷史、清除搜尋記錄按左鍵都回到搜尋框（併入 #66）。`flutter analyze` 無問題；模擬器按鍵實測：右鍵到歷史第二筆後按左鍵，焦點回到搜尋框 |
 | 請求 | 「我發布」（發布 btr.28） |
 | 結果 | commit `e66935b`（#63）、`0c08f89`（#64–#66）、`eb39a71`（版本 `1.2.2-btr.28+32`）、發布說明 `docs/work/search-home-bar/release-notes-btr.28.md`。排除只有排版差異的 `btr_config.dart`、`app_restart.dart` 與 `img/`。`flutter analyze` 無問題、330 項測試通過；versionCode 2032／1032，簽章 `17fcf8ed…`，`libapp.so` 內含 `v1.2.2-btr.28`，arm64-v8a 39.6MB、armeabi-v7a 33.1MB。GitHub Release v1.2.2-btr.28 已發布，F-Droid 已觸發更新 |
+
+### 2026-11-25：顯示器畫面水平錯位（#67）使用者回覆
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 使用者回覆 #67：Google TV Streamer、Android TV 14、1080p@60Hz；從播放畫面返回首頁後錯位；影片 AV1、非 HDR；YouTube、動畫瘋不會；系統 UI 有改過；錯位會自行恢復 |
+| 結果 | 判斷：預設「原生」模式用 `SurfaceView` 平台視圖（`initSurfaceAndroidView`），離開播放器時 Flutter 切換合成方式並重建畫面層，時間點與回報一致；錯位在 framebuffer 之後且會自行恢復，推測為 MTK HWC 圖層重組時的暫時錯誤。已在 #67 留言，請使用者改用「相容」模式（TextureView）測試，仍出現再確認隧道播放關閉。未改程式 |
+
+### 2026-11-29：快轉預覽跟著進度條（#69）、長按開啟的設定選單返回（#68）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 1. 影片快轉預覽只有開始快轉那一刻的固定畫面、預覽圖固定在畫面中間，要顯示進度位置的畫面並跟著進度條平移（建 #69）。2. 解決 GitHub 上的 issue（#68 長按彈幕／字幕鍵開的設定，按返回會跳到設定主選單） |
+| 結果 | #69：`SeekThumbnailStrip` 改為單張預覽卡，中心對齊進度位置並隨進度平移（碰到邊緣停在邊緣內），進度條加白色標記點，時間標籤以總長字串量測固定寬度讓卡片精確對齊；取不到雪碧圖（videoshot）時改用原生抽幀（每 2 秒一格、等待 150ms），保留上一張避免空白。#68：新增 `closeSettingsPanel()`／`settingsBack()`，長按直接開啟的彈幕／字幕子選單按返回（含 Esc）直接關閉面板；字幕直接開啟時選完軌道也直接關閉；關閉面板時選單重設為主選單，修正下次按設定鍵停在子選單。`flutter analyze` 無問題；模擬器確認預覽卡跟著標記點平移、畫面隨位置更新。#68 未做模擬器測試；未做獨立審查（低風險，UI 版面與選單狀態） |
+
+### 2026-11-29：卡片預覽持續播放並顯示彈幕（#70）、CleanYourTV 測試（#67）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 1. 模擬器裝 CleanYourTV 測 #67。2. 卡片預覽不再只播 10 秒，要一直顯示，並在預覽中顯示彈幕（建 #70） |
+| 結果 | #67：從 F-Droid 裝 `tv.cleanyour.app` 0.4.8，模擬器 `adb tcpip 5555` 後由 App 連自己；清理前的設定快照存在 scratchpad。模擬器沒有 MTK HWC，結果不能代表實機。#70：`CardPreviewService` 拿掉 10 秒計時，播完才停（暖機暫停並回到起點，480P 直接停）；App 進背景時 `stopAll()`；`CardPreviewState` 加 `bvid`／`cid`；新增 `CardPreviewDanmaku`（依預覽進度送彈幕、緩衝或暫停時彈幕停住、只快取一部且不快取空清單）；新增設定「預覽顯示彈幕」（預設開啟，與播放頁彈幕開關分開），`en.json` 版本 `202611291200`。獨立審查（Sonnet）採用：播完後接手會從片尾開始（改為 seek 回續播點）、`_pauseWarm` 重複觸發（改用世代旗標）、無時間上限時進背景不停（加 lifecycle）、空清單快取、`_load` 加 try/catch、卡頓時暫停彈幕。`flutter analyze` 無問題、330 項測試通過；模擬器確認 15 秒後仍在預覽且有彈幕 |
