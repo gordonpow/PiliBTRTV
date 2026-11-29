@@ -453,3 +453,10 @@
 |---|---|
 | 請求 | 使用者說其他 App 都不會切割，只有本 App 會（附照片：整個畫面往右偏、右側繞回左邊） |
 | 結果 | 判斷差異在 Flutter Impeller 繪圖（Flutter 3.47.9；release 時 `ImpellerBackend` 會被忽略，只能用 `EnableImpeller` 關閉 Impeller 改用 Skia GLES）。新增設定「繪圖引擎」（播放設定，`render_skia`），`MainActivity.getFlutterShellArgs()` 讀 `FlutterSharedPreferences` 的 `flutter.render_skia`，開啟時加 `--enable-impeller=false`，切換後詢問重新啟動。模擬器確認：預設 log 為 `Using the Impeller rendering backend (OpenGLES)`，切換重啟後出現 Impeller opt-out 警告且畫面正常。commit `709f760`，已在 #67 留言請使用者測試。模擬器目前停在 Skia |
+
+### 2026-11-29：發布 v1.2.2-btr.29
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 「幫我發布」 |
+| 結果 | commit `e592a54`（#68）、`48146ef`（#69）、`50476bb`（#70）、`709f760`（#67 繪圖引擎設定）、`c5ca186`（版本 `1.2.2-btr.29+33`）、`207074f`（發布說明 `docs/work/release-btr.29/release-notes-btr.29.md`）。排除只有排版差異的 `btr_config.dart`、`app_restart.dart` 與 `img/`。`flutter analyze` 無問題、330 項測試通過；versionCode 2033／1033，簽章 `17fcf8ed…`，`libapp.so` 內含 `v1.2.2-btr.29`，arm64-v8a 39.6MB、armeabi-v7a 33.1MB。已 push，GitHub Release v1.2.2-btr.29 已發布，F-Droid workflow 成功且 `index-v1.json` 已含 btr.29。#68–#70 已關閉並留版本；#67 留言請使用者更新後測 Skia |
