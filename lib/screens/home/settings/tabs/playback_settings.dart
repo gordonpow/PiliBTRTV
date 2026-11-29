@@ -2,6 +2,7 @@ import 'package:bili_tv_app/widgets/zh_material.dart';
 import '../../../../models/play_repeat.dart';
 import '../../../../services/settings_service.dart';
 import '../../../../services/codec_service.dart';
+import '../../../../utils/app_restart.dart';
 import '../widgets/setting_toggle_row.dart';
 import '../widgets/setting_picker_row.dart';
 
@@ -159,6 +160,22 @@ class _PlaybackSettingsState extends State<PlaybackSettings> {
           onChanged: (v) async {
             await SettingsService.setPlayerTextureView(v);
             setState(() {});
+          },
+        ),
+        const SizedBox(height: 16),
+        SettingPickerRow<bool>(
+          label: '繪圖引擎',
+          subtitle: '畫面偶發錯位、切割或閃爍時可切換試試，重新啟動後生效',
+          value: SettingsService.renderSkia,
+          items: const [false, true],
+          itemLabel: (v) => v ? '相容（Skia）' : 'Impeller（預設）',
+          sidebarFocusNode: widget.sidebarFocusNode,
+          onChanged: (v) async {
+            if (v == SettingsService.renderSkia) return;
+            await SettingsService.setRenderSkia(v);
+            if (!mounted) return;
+            setState(() {});
+            if (context.mounted) await AppRestart.ask(context);
           },
         ),
         const SizedBox(height: 16),

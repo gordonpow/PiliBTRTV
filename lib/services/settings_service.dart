@@ -593,6 +593,17 @@ class SettingsService {
     await _prefs!.setBool(_playerTextureViewKey, value);
   }
 
+  // 繪圖引擎（false=Impeller，true=Skia）。原生端 MainActivity 在啟動時讀取
+  // FlutterSharedPreferences 的 flutter.render_skia，鍵名兩邊必須一致。
+  static const String _renderSkiaKey = 'render_skia';
+
+  static bool get renderSkia => _prefs?.getBool(_renderSkiaKey) ?? false;
+
+  static Future<void> setRenderSkia(bool value) async {
+    await init();
+    await _prefs!.setBool(_renderSkiaKey, value);
+  }
+
   // 卡頓時自動降畫質（預設開）
   static const String _autoDowngradeOnDropsKey = 'auto_downgrade_on_drops';
 

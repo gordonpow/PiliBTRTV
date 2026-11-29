@@ -509,7 +509,11 @@
   "（隧道模式，掉幀統計可能不準）": "(Tunnel mode, dropped frame stats may be inaccurate)",
   "網路速度不足，建議降低畫質": "Network too slow. Consider lowering the quality",
   "預覽顯示彈幕": "Show danmaku in preview",
-  "影片卡片預覽時顯示彈幕（與播放頁的彈幕開關分開）": "Show danmaku on video card previews (separate from the player danmaku switch)"
+  "影片卡片預覽時顯示彈幕（與播放頁的彈幕開關分開）": "Show danmaku on video card previews (separate from the player danmaku switch)",
+  "繪圖引擎": "Rendering engine",
+  "畫面偶發錯位、切割或閃爍時可切換試試，重新啟動後生效": "Try switching if the screen occasionally shifts, splits or flickers. Takes effect after restart",
+  "Impeller（預設）": "Impeller (default)",
+  "相容（Skia）": "Compatible (Skia)"
  },
  "templates": {
   "4K60效能點={0}": "4K60 score={0}",
@@ -627,5 +631,5 @@
   "自動 ({0})": "Auto ({0})",
   "自動 ({0}，動態提升至 {1})": "Auto ({0}, dynamically raised to {1})"
  },
- "version": "202611291200"
+ "version": "202611291500"
 }

@@ -57,6 +57,11 @@ abstract final class SettingsIndex {
     SettingsEntry('預設隱藏控制欄', '開啟影片時不顯示控制欄和進度條', SettingsCategory.playback),
     SettingsEntry('快進預覽模式', '快進快退時顯示預覽縮圖，按確定跳轉', SettingsCategory.playback),
     SettingsEntry('播放畫面模式', '影片顏色或順暢度異常時可切換試試', SettingsCategory.playback),
+    SettingsEntry(
+      '繪圖引擎',
+      '畫面偶發錯位、切割或閃爍時可切換試試，重新啟動後生效',
+      SettingsCategory.playback,
+    ),
     SettingsEntry('影片解碼器', '自動=按硬體支援選最優，失敗時降級到其他格式', SettingsCategory.playback),
     SettingsEntry(
       '隧道播放（實驗）',

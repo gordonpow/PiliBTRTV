@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterShellArgs
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
@@ -35,6 +36,21 @@ class MainActivity : FlutterActivity() {
         // 移除 extra，避免重建時重播
         intent?.removeExtra(CAST_PAYLOAD_KEY)
         super.onCreate(savedInstanceState)
+    }
+
+    /**
+     * 設定「繪圖引擎」選相容（Skia）時關閉 Impeller，改用 Skia OpenGL ES。
+     * 部分 MTK 盒子在 Impeller（Vulkan）下會出現整個畫面水平錯位、右側繞回左邊（#67），
+     * 其他原生 App 不會。只在建立引擎時讀取，所以切換後要重新啟動。
+     * 鍵名對應 Dart 的 SettingsService.renderSkia（shared_preferences 加 flutter. 前綴）。
+     */
+    override fun getFlutterShellArgs(): FlutterShellArgs {
+        val args = super.getFlutterShellArgs()
+        val prefs = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
+        if (prefs.getBoolean("flutter.render_skia", false)) {
+            args.add("--enable-impeller=false")
+        }
+        return args
     }
 
     override fun onNewIntent(intent: Intent) {
