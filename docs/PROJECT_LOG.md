@@ -446,3 +446,10 @@
 |---|---|
 | 請求 | 1. 模擬器裝 CleanYourTV 測 #67。2. 卡片預覽不再只播 10 秒，要一直顯示，並在預覽中顯示彈幕（建 #70） |
 | 結果 | #67：從 F-Droid 裝 `tv.cleanyour.app` 0.4.8，模擬器 `adb tcpip 5555` 後由 App 連自己；清理前的設定快照存在 scratchpad。模擬器沒有 MTK HWC，結果不能代表實機。#70：`CardPreviewService` 拿掉 10 秒計時，播完才停（暖機暫停並回到起點，480P 直接停）；App 進背景時 `stopAll()`；`CardPreviewState` 加 `bvid`／`cid`；新增 `CardPreviewDanmaku`（依預覽進度送彈幕、緩衝或暫停時彈幕停住、只快取一部且不快取空清單）；新增設定「預覽顯示彈幕」（預設開啟，與播放頁彈幕開關分開），`en.json` 版本 `202611291200`。獨立審查（Sonnet）採用：播完後接手會從片尾開始（改為 seek 回續播點）、`_pauseWarm` 重複觸發（改用世代旗標）、無時間上限時進背景不停（加 lifecycle）、空清單快取、`_load` 加 try/catch、卡頓時暫停彈幕。`flutter analyze` 無問題、330 項測試通過；模擬器確認 15 秒後仍在預覽且有彈幕 |
+
+### 2026-11-29：#67 只有本 App 畫面錯位，新增「繪圖引擎」設定
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 使用者說其他 App 都不會切割，只有本 App 會（附照片：整個畫面往右偏、右側繞回左邊） |
+| 結果 | 判斷差異在 Flutter Impeller 繪圖（Flutter 3.47.9；release 時 `ImpellerBackend` 會被忽略，只能用 `EnableImpeller` 關閉 Impeller 改用 Skia GLES）。新增設定「繪圖引擎」（播放設定，`render_skia`），`MainActivity.getFlutterShellArgs()` 讀 `FlutterSharedPreferences` 的 `flutter.render_skia`，開啟時加 `--enable-impeller=false`，切換後詢問重新啟動。模擬器確認：預設 log 為 `Using the Impeller rendering backend (OpenGLES)`，切換重啟後出現 Impeller opt-out 警告且畫面正常。commit `709f760`，已在 #67 留言請使用者測試。模擬器目前停在 Skia |
