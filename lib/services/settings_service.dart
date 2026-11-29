@@ -494,6 +494,17 @@ class SettingsService {
     await _prefs!.setBool(_cardPreviewKey, value);
   }
 
+  static const String _cardPreviewDanmakuKey = 'card_preview_danmaku';
+
+  /// 影片卡片預覽時是否顯示彈幕（與播放頁的彈幕開關分開）
+  static bool get cardPreviewDanmaku =>
+      _prefs?.getBool(_cardPreviewDanmakuKey) ?? true; // 預設開啟
+
+  static Future<void> setCardPreviewDanmaku(bool value) async {
+    await init();
+    await _prefs!.setBool(_cardPreviewDanmakuKey, value);
+  }
+
   // 分區順序設定
   static const String _categoryOrderKey = 'home_category_order';
 

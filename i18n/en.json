@@ -287,7 +287,7 @@
   "清除中...": "Clearing...",
   "清除圖片快取": "Clear image cache",
   "清除搜尋記錄": "Clear search history",
-  "游標停在影片卡片上 1 秒，靜音預覽 10 秒": "Hover on a video card for 1 second to preview muted for 10 seconds",
+  "游標停在影片卡片上 1 秒開始靜音預覽，移開才停止": "Hover on a video card for 1 second to start a muted preview; it stops when you move away",
   "準備中…": "Preparing...",
   "滿屏": "Fill screen",
   "無回應 (ANR)": "Not responding (ANR)",
@@ -507,7 +507,9 @@
   "驗證碼已過期，請重新取得": "Code expired. Get a new one",
   "（無版本說明）": "(no release notes)",
   "（隧道模式，掉幀統計可能不準）": "(Tunnel mode, dropped frame stats may be inaccurate)",
-  "網路速度不足，建議降低畫質": "Network too slow. Consider lowering the quality"
+  "網路速度不足，建議降低畫質": "Network too slow. Consider lowering the quality",
+  "預覽顯示彈幕": "Show danmaku in preview",
+  "影片卡片預覽時顯示彈幕（與播放頁的彈幕開關分開）": "Show danmaku on video card previews (separate from the player danmaku switch)"
  },
  "templates": {
   "4K60效能點={0}": "4K60 score={0}",
@@ -625,5 +627,5 @@
   "自動 ({0})": "Auto ({0})",
   "自動 ({0}，動態提升至 {1})": "Auto ({0}, dynamically raised to {1})"
  },
- "version": "202611111001"
+ "version": "202611291200"
 }

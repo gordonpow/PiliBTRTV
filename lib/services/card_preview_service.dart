@@ -21,7 +21,16 @@ class CardPreviewState {
   final Object owner;
   final VideoPlayerController controller;
 
-  const CardPreviewState(this.owner, this.controller);
+  /// 預覽影片的 bvid 與 cid（cid 未知為 0），供卡片彈幕層使用
+  final String bvid;
+  final int cid;
+
+  const CardPreviewState(
+    this.owner,
+    this.controller, {
+    this.bvid = '',
+    this.cid = 0,
+  });
 }
 
 /// 影片卡片焦點預覽服務（單例，同一時間最多一個預覽）
@@ -39,7 +48,6 @@ class CardPreviewService {
 
   static final CardPreviewService instance = CardPreviewService._();
 
-  static const Duration _previewDuration = Duration(seconds: 10);
   static const Duration _initTimeout = Duration(seconds: 8);
   static const Duration _cacheTtl = Duration(minutes: 3);
   static const int _cacheMax = 50;
@@ -181,14 +189,25 @@ class CardPreviewService {
       }
 
       _controller = controller;
-      controller.addListener(() {
-        if (gen == _generation && controller!.value.hasError) {
-          stop(owner);
-        }
+      final c = controller;
+      c.addListener(() {
+        if (gen != _generation) return;
+        // 出錯或播完才停止；焦點留在卡片上時一直預覽
+        if (c.value.hasError || _isCompleted(c.value)) stop(owner);
       });
-      current.value = CardPreviewState(owner, controller);
+      current.value = CardPreviewState(
+        owner,
+        controller,
+        // 番劇 cid 未知時不用 bvid 查（可能取到別集）
+        bvid: video.isPgc ? '' : video.bvid,
+        cid: video.cid > 0
+            ? video.cid
+            : (video.isPgc
+                  ? 0
+                  : PrefetchService.instance.peekInfoCid(video.bvid) ?? 0),
+      );
       _stopTimer?.cancel();
-      _stopTimer = Timer(_previewDuration, () => stop(owner));
+      _stopTimer = null;
     } catch (_) {
       // 預覽失敗：靜默保持封面
       if (controller != null) _disposeController(controller);
@@ -233,25 +252,25 @@ class CardPreviewService {
       );
       final slotToken = token;
       final outcome = await raw.timeout(
-            _warmTimeout,
-            onTimeout: () {
-              // 逾時：取消準備，晚到的 controller 會由 prepare 自行釋放。
-              // 名額等底層 prepare 真正結束才釋放。
-              timedOut = true;
-              unawaited(
-                raw.then<void>(
-                  (_) => _slot.release(slotToken),
-                  onError: (_) => _slot.release(slotToken),
-                ),
-              );
-              if (!cancelled()) {
-                _generation++;
-                _owner = null;
-              }
-              _recordFailure();
-              return const PrepareOutcome(cancelled: true);
-            },
+        _warmTimeout,
+        onTimeout: () {
+          // 逾時：取消準備，晚到的 controller 會由 prepare 自行釋放。
+          // 名額等底層 prepare 真正結束才釋放。
+          timedOut = true;
+          unawaited(
+            raw.then<void>(
+              (_) => _slot.release(slotToken),
+              onError: (_) => _slot.release(slotToken),
+            ),
           );
+          if (!cancelled()) {
+            _generation++;
+            _owner = null;
+          }
+          _recordFailure();
+          return const PrepareOutcome(cancelled: true);
+        },
+      );
       final prepared = outcome.playback;
       if (prepared == null) {
         if (!timedOut) _slot.release(token);
@@ -295,14 +314,25 @@ class CardPreviewService {
         return;
       }
       void onChange() {
-        if (gen == _generation && controller.value.hasError) stop(owner);
+        if (gen != _generation) return;
+        if (controller.value.hasError) {
+          stop(owner);
+        } else if (_isCompleted(controller.value)) {
+          // 播完：暫停並恢復封面，保留播放器供按 OK 接手
+          _pauseWarm(gen);
+        }
       }
 
       _errorListener = onChange;
       controller.addListener(onChange);
-      current.value = CardPreviewState(owner, controller);
+      current.value = CardPreviewState(
+        owner,
+        controller,
+        bvid: prepared.bvid,
+        cid: prepared.cid,
+      );
       _stopTimer?.cancel();
-      _stopTimer = Timer(_previewDuration, () => _pauseWarm(gen));
+      _stopTimer = null;
     } catch (e) {
       debugPrint('🔥 [Warm] failed: $e');
       final g = got;
@@ -325,12 +355,33 @@ class CardPreviewService {
     }
   }
 
-  /// 預覽時間到：暫停並恢復封面，但保留已緩衝的播放器
+  /// 已播到結尾（不循環播放時停在最後）
+  static bool _isCompleted(VideoPlayerValue v) =>
+      v.isInitialized &&
+      !v.isPlaying &&
+      v.duration > Duration.zero &&
+      v.position >= v.duration - const Duration(milliseconds: 300);
+
+  /// 已因播完而暫停的世代（避免 pause 觸發的 listener 重複進入）
+  int _warmPausedGen = -1;
+
+  /// 播完時位置停在片尾；交給播放頁前回到起點（續播秒數，沒有就是 0），
+  /// 否則播放頁以目前位置為起點會立刻播完
+  static void _rewindIfCompleted(PreparedPlayback p) {
+    if (_isCompleted(p.controller.value)) {
+      p.controller.seekTo(Duration(seconds: p.resumeSeconds));
+    }
+  }
+
+  /// 預覽播完：暫停並恢復封面，但保留已緩衝的播放器
   void _pauseWarm(int gen) {
     if (gen != _generation) return;
     final p = _prepared;
     if (p == null) return;
+    if (_warmPausedGen == gen) return;
+    _warmPausedGen = gen;
     p.controller.pause();
+    _rewindIfCompleted(p);
     _clearCurrentDeferred();
     _holdTimer?.cancel();
     _holdTimer = Timer(_warmHold, () {
@@ -374,6 +425,7 @@ class CardPreviewService {
   PreparedPlayback? take(String bvid) {
     final p = _prepared;
     if (p == null || p.bvid != bvid) return null;
+    _rewindIfCompleted(p);
     _prepared = null;
     _reserved = false;
     _claimedController = p.controller;

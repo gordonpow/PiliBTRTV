@@ -264,7 +264,7 @@ class _InterfaceSettingsState extends State<InterfaceSettings> {
         // 影片卡片預覽開關
         SettingToggleRow(
           label: '影片卡片預覽',
-          subtitle: '游標停在影片卡片上 1 秒，靜音預覽 10 秒',
+          subtitle: '游標停在影片卡片上 1 秒開始靜音預覽，移開才停止',
           value: SettingsService.cardPreview,
           autofocus: false,
           onMoveUp: null,
@@ -272,6 +272,20 @@ class _InterfaceSettingsState extends State<InterfaceSettings> {
           onChanged: (value) async {
             await SettingsService.setCardPreview(value);
             if (!value) CardPreviewService.instance.stopAll();
+            setState(() {});
+          },
+        ),
+        const SizedBox(height: 16),
+        // 卡片預覽的彈幕開關
+        SettingToggleRow(
+          label: '預覽顯示彈幕',
+          subtitle: '影片卡片預覽時顯示彈幕（與播放頁的彈幕開關分開）',
+          value: SettingsService.cardPreviewDanmaku,
+          autofocus: false,
+          onMoveUp: null,
+          sidebarFocusNode: widget.sidebarFocusNode,
+          onChanged: (value) async {
+            await SettingsService.setCardPreviewDanmaku(value);
             setState(() {});
           },
         ),

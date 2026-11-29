@@ -107,6 +107,8 @@ class _AppLifecycleObserver with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       DeviceProfile.stopMonitor();
+      // 卡片預覽不再有時間上限：進背景（含螢幕保護程式）時停止，釋放解碼器與連線
+      CardPreviewService.instance.stopAll();
     } else if (state == AppLifecycleState.resumed) {
       DeviceProfile.startMonitor();
     }

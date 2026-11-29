@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 import '../core/focus/focus_navigation.dart';
 import '../models/video.dart';
 import '../services/card_preview_service.dart';
+import 'card_preview_danmaku.dart';
 import '../services/prefetch_service.dart';
 import '../services/settings_service.dart';
 import '../utils/nav_settle.dart';
@@ -299,6 +300,14 @@ class _BaseTvCardState extends State<BaseTvCard>
                     height: controller.value.size.height,
                     child: VideoPlayer(controller),
                   ),
+                ),
+              ),
+            if (showVideo)
+              Positioned.fill(
+                child: CardPreviewDanmaku(
+                  controller: controller,
+                  bvid: state.bvid,
+                  cid: state.cid,
                 ),
               ),
           ],

@@ -74,7 +74,12 @@ abstract final class SettingsIndex {
     SettingsEntry('總是顯示時間', '播放介面右上角總是顯示當前時間', SettingsCategory.interface_),
     SettingsEntry(
       '影片卡片預覽',
-      '游標停在影片卡片上 1 秒，靜音預覽 10 秒',
+      '游標停在影片卡片上 1 秒開始靜音預覽，移開才停止',
+      SettingsCategory.interface_,
+    ),
+    SettingsEntry(
+      '預覽顯示彈幕',
+      '影片卡片預覽時顯示彈幕（與播放頁的彈幕開關分開）',
       SettingsCategory.interface_,
     ),
     SettingsEntry(
