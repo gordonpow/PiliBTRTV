@@ -316,7 +316,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                   onNavigate: (type, index) {
                     setState(() {
                       if (type == SettingsMenuType.danmaku) {
-                        danmakuPanelDirect = false;
+                        settingsPanelDirect = false;
                       }
                       settingsMenuType = type;
                       focusedSettingIndex = index;

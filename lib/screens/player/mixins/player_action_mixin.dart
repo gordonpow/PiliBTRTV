@@ -965,6 +965,31 @@ mixin PlayerActionMixin on PlayerStateMixin {
   }
 
   /// 字幕軌變動後修正設定面板焦點：軌道清空時子選單退回 main，焦點不超出範圍。
+  /// 關閉設定面板。選單重設為主選單，下次按設定鍵從主選單開始。
+  void closeSettingsPanel() {
+    setState(() {
+      if (settingsMenuType != SettingsMenuType.main) {
+        focusedSettingIndex = mainIndexAfterBack;
+        settingsMenuType = SettingsMenuType.main;
+      }
+      settingsPanelDirect = false;
+      showSettingsPanel = false;
+      showControls = true;
+    });
+    startHideTimer();
+  }
+
+  /// 從子選單返回主選單時，焦點回到進入的項目（音質 1、彈幕 2、速度 3、CDN 4）
+  int get mainIndexAfterBack => switch (settingsMenuType) {
+    SettingsMenuType.audio => 1,
+    SettingsMenuType.danmaku => 2,
+    SettingsMenuType.speed => 3,
+    SettingsMenuType.cdn => 4,
+    SettingsMenuType.playEnd => 6,
+    SettingsMenuType.subtitle => 7,
+    _ => 0,
+  };
+
   void _clampSettingsFocus() {
     if (!showSettingsPanel) return;
     if (settingsMenuType == SettingsMenuType.subtitle &&
@@ -1935,8 +1960,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
     } else {
       final sec = value.position.inSeconds;
       // 控制列、快轉提示、字幕顯示中：每次更新；否則迷你進度條每整秒一次
-      final needFast =
-          showControls || showSeekIndicator || subtitleIndex >= 0;
+      final needFast = showControls || showSeekIndicator || subtitleIndex >= 0;
       if (needFast || sec != lastMiniProgressSecond) {
         lastMiniProgressSecond = sec;
         positionTick.value++;
@@ -2431,9 +2455,9 @@ mixin PlayerActionMixin on PlayerStateMixin {
       PlaySessionHistory.push(_currentForHistory());
     }
     cancelUpNext();
-    Navigator.of(context).pushReplacement(
-      PlayerRoute(video: video, startCid: startCid),
-    );
+    Navigator.of(
+      context,
+    ).pushReplacement(PlayerRoute(video: video, startCid: startCid));
   }
 
   /// 控制列按鈕目前能不能用（沒有上一部／下一部時變暗）
@@ -2558,9 +2582,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
       final nextDmTime = danmakuList[lastDanmakuIndex]['time'] as double;
       // 檢測跳轉 (Seek)
       if (currentTime - nextDmTime > 5.0) {
-        resetDanmakuIndex(
-          Duration(milliseconds: (currentTime * 1000).round()),
-        );
+        resetDanmakuIndex(Duration(milliseconds: (currentTime * 1000).round()));
         return;
       }
     }
@@ -3224,7 +3246,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
           break;
         case 2:
           setState(() {
-            danmakuPanelDirect = false;
+            settingsPanelDirect = false;
             settingsMenuType = SettingsMenuType.danmaku;
             focusedSettingIndex = 0;
           });
@@ -3280,10 +3302,15 @@ mixin PlayerActionMixin on PlayerStateMixin {
       _activateAudio();
     } else if (settingsMenuType == SettingsMenuType.subtitle) {
       selectSubtitle(focusedSettingIndex - 1);
-      setState(() {
-        settingsMenuType = SettingsMenuType.main;
-        focusedSettingIndex = subtitleTracks.isNotEmpty ? 7 : 6;
-      });
+      if (settingsPanelDirect) {
+        // 長按字幕鍵直接開啟：選完直接關閉面板，不回主選單
+        closeSettingsPanel();
+      } else {
+        setState(() {
+          settingsMenuType = SettingsMenuType.main;
+          focusedSettingIndex = subtitleTracks.isNotEmpty ? 7 : 6;
+        });
+      }
     }
   }
 

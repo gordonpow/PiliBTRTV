@@ -33,18 +33,7 @@ mixin PlayerEventMixin on PlayerActionMixin {
     }
 
     if (showSettingsPanel) {
-      if (settingsMenuType != SettingsMenuType.main) {
-        setState(() {
-          focusedSettingIndex = _mainIndexAfterBack;
-          settingsMenuType = SettingsMenuType.main;
-        });
-        return;
-      }
-      setState(() {
-        showSettingsPanel = false;
-        showControls = true;
-      });
-      startHideTimer();
+      settingsBack();
       return;
     }
 
@@ -170,8 +159,8 @@ mixin PlayerEventMixin on PlayerActionMixin {
     hideTimer?.cancel();
     final subtitle = focusedButtonIndex == CtrlBtn.subtitle;
     setState(() {
-      // 只影響彈幕選單；字幕選單的左鍵行為不變
-      danmakuPanelDirect = !subtitle;
+      // 返回鍵直接關閉面板；左鍵只有彈幕選單會關閉，字幕選單回主選單
+      settingsPanelDirect = true;
       settingsMenuType = subtitle
           ? SettingsMenuType.subtitle
           : SettingsMenuType.danmaku;
@@ -290,18 +279,7 @@ mixin PlayerEventMixin on PlayerActionMixin {
     if (showSettingsPanel) {
       if (PlayerFocusHandler.isBackKey(event) && event is KeyDownEvent) {
         backKeyJustHandled = true;
-        if (settingsMenuType != SettingsMenuType.main) {
-          setState(() {
-            focusedSettingIndex = _mainIndexAfterBack;
-            settingsMenuType = SettingsMenuType.main;
-          });
-        } else {
-          setState(() {
-            showSettingsPanel = false;
-            showControls = true;
-          });
-          startHideTimer();
-        }
+        settingsBack();
         return KeyEventResult.handled;
       }
       final result = handleSettingsKeyEvent(event);
@@ -661,13 +639,9 @@ mixin PlayerEventMixin on PlayerActionMixin {
         });
         startHideTimer();
       } else if (settingsMenuType == SettingsMenuType.danmaku) {
-        if (danmakuPanelDirect) {
+        if (settingsPanelDirect) {
           // 長按彈幕鍵直接開啟：左鍵關閉面板
-          setState(() {
-            showSettingsPanel = false;
-            showControls = true;
-          });
-          startHideTimer();
+          closeSettingsPanel();
         } else {
           setState(() {
             settingsMenuType = SettingsMenuType.main;
@@ -691,6 +665,7 @@ mixin PlayerEventMixin on PlayerActionMixin {
         });
       } else if (settingsMenuType == SettingsMenuType.subtitle) {
         setState(() {
+          settingsPanelDirect = false;
           settingsMenuType = SettingsMenuType.main;
           focusedSettingIndex = 7;
         });
@@ -715,7 +690,7 @@ mixin PlayerEventMixin on PlayerActionMixin {
           });
         } else if (focusedSettingIndex == 2) {
           setState(() {
-            danmakuPanelDirect = false;
+            settingsPanelDirect = false;
             settingsMenuType = SettingsMenuType.danmaku;
             focusedSettingIndex = 0;
           });
@@ -752,34 +727,25 @@ mixin PlayerEventMixin on PlayerActionMixin {
     }
 
     if (event.logicalKey == LogicalKeyboardKey.escape) {
-      if (settingsMenuType == SettingsMenuType.main) {
-        setState(() {
-          showSettingsPanel = false;
-          showControls = true;
-        });
-        startHideTimer();
-      } else {
-        setState(() {
-          focusedSettingIndex = _mainIndexAfterBack;
-          settingsMenuType = SettingsMenuType.main;
-        });
-      }
+      settingsBack();
       return KeyEventResult.handled;
     }
 
     return KeyEventResult.ignored;
   }
 
-  /// 從子選單返回主選單時，焦點回到進入的項目（音質 1、彈幕 2、速度 3、CDN 4）
-  int get _mainIndexAfterBack => switch (settingsMenuType) {
-    SettingsMenuType.audio => 1,
-    SettingsMenuType.danmaku => 2,
-    SettingsMenuType.speed => 3,
-    SettingsMenuType.cdn => 4,
-    SettingsMenuType.playEnd => 6,
-    SettingsMenuType.subtitle => 7,
-    _ => 0,
-  };
+  /// 設定面板的返回鍵：長按直接開啟的子選單、或已在主選單時關閉面板；
+  /// 其他子選單回主選單。
+  void settingsBack() {
+    if (settingsMenuType == SettingsMenuType.main || settingsPanelDirect) {
+      closeSettingsPanel();
+      return;
+    }
+    setState(() {
+      focusedSettingIndex = mainIndexAfterBack;
+      settingsMenuType = SettingsMenuType.main;
+    });
+  }
 
   /// 獲取當前設定選單的最大索引
   int _getSettingsMaxIndex() {
