@@ -80,6 +80,13 @@ class ErrorReportService {
     );
     b.writeln('硬體解碼: ${SettingsService.useHardwareDecode ? '開' : '關'}');
     b.writeln('隧道播放: ${SettingsService.playerTunneling ? '開' : '關'}');
+    b.writeln(
+      '繪圖引擎: ${SettingsService.renderSkia ? 'Skia（相容）' : 'Impeller（預設）'}',
+    );
+    b.writeln(
+      '卡片預覽: ${SettingsService.cardPreview ? '開' : '關'}，'
+      '預覽彈幕: ${SettingsService.cardPreviewDanmaku ? '開' : '關'}',
+    );
     b.writeln('首選編碼: ${SettingsService.preferredCodec.name}');
     b.writeln('音質偏好: ${SettingsService.preferredAudio.name}');
     b.writeln('音訊支援: ${AudioSupport.summary}');

@@ -125,10 +125,20 @@ object CrashChannel {
                         else -> null
                     }
                     if (reasonStr != null) {
-                        // 原生崩潰的 trace 是二進位 protobuf tombstone，只讀 ANR 的文字 trace
-                        val traceText = if (info.reason != ApplicationExitInfo.REASON_ANR) null else try {
-                            info.traceInputStream?.use { stream ->
-                                stream.bufferedReader(Charsets.UTF_8).lineSequence().take(150).joinToString("\n")
+                        // ANR 的 trace 是文字；原生崩潰（Android 12 以上）是 protobuf tombstone，
+                        // 由 TombstoneParser 轉成訊號與 backtrace 文字
+                        val traceText = try {
+                            when (info.reason) {
+                                ApplicationExitInfo.REASON_ANR -> info.traceInputStream?.use { stream ->
+                                    stream.bufferedReader(Charsets.UTF_8).lineSequence().take(150).joinToString("\n")
+                                }
+                                ApplicationExitInfo.REASON_CRASH_NATIVE ->
+                                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) null
+                                    else info.traceInputStream?.use { stream ->
+                                        // tombstone 可能含大量記憶體資料，只讀前 8MB
+                                        TombstoneParser.parse(stream.readNBytesCompat(8 shl 20))
+                                    }
+                                else -> null
                             }
                         } catch (_: Exception) {
                             null
