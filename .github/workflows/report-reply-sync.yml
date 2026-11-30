@@ -1,0 +1,61 @@
+# issue 留言以 /reply <回報編號> 開頭時，把內容同步到 report_status.json，
+# 讓送出該回報的使用者在 App 內看到開發者回覆。格式見 .github/scripts/report_reply_sync.py。
+name: Report reply sync
+
+on:
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: report-reply-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    # 只接受 repo 擁有者的留言，避免他人假冒開發者對使用者發訊息
+    if: >-
+      startsWith(github.event.comment.body, '/reply ') &&
+      github.event.comment.author_association == 'OWNER'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Update report_status.json
+        id: sync
+        env:
+          # 留言內容只經由環境變數傳入，不嵌入指令，避免指令注入
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          SUMMARY_FILE: ${{ runner.temp }}/summary.md
+        run: python3 .github/scripts/report_reply_sync.py
+
+      - name: Commit and push
+        if: success()
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          if git diff --quiet -- report_status.json; then
+            echo "report_status.json 沒有變更"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add report_status.json
+          git commit -m "Docs: 同步 issue #${ISSUE_NUMBER} 的開發者回覆到 report_status.json"
+          git push origin HEAD:main
+
+      - name: Reply on issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          SUMMARY_FILE: ${{ runner.temp }}/summary.md
+        run: |
+          if [ -s "$SUMMARY_FILE" ]; then
+            gh issue comment "$ISSUE_NUMBER" -R "$GITHUB_REPOSITORY" -F "$SUMMARY_FILE"
+          fi
