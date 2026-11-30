@@ -2935,6 +2935,8 @@ mixin PlayerActionMixin on PlayerStateMixin {
     setState(() {
       danmakuEnabled = !danmakuEnabled;
     });
+    // 寫回偏好設定，否則下一部影片 loadSettings() 會讀回舊值（彈幕又自己打開）
+    saveSettings();
     showZhToast(msg: danmakuEnabled ? '彈幕已開啟' : '彈幕已關閉');
     toggleControls();
   }
