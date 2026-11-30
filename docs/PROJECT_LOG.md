@@ -460,3 +460,24 @@
 |---|---|
 | 請求 | 「幫我發布」 |
 | 結果 | commit `e592a54`（#68）、`48146ef`（#69）、`50476bb`（#70）、`709f760`（#67 繪圖引擎設定）、`c5ca186`（版本 `1.2.2-btr.29+33`）、`207074f`（發布說明 `docs/work/release-btr.29/release-notes-btr.29.md`）。排除只有排版差異的 `btr_config.dart`、`app_restart.dart` 與 `img/`。`flutter analyze` 無問題、330 項測試通過；versionCode 2033／1033，簽章 `17fcf8ed…`，`libapp.so` 內含 `v1.2.2-btr.29`，arm64-v8a 39.6MB、armeabi-v7a 33.1MB。已 push，GitHub Release v1.2.2-btr.29 已發布，F-Droid workflow 成功且 `index-v1.json` 已含 btr.29。#68–#70 已關閉並留版本；#67 留言請使用者更新後測 Skia |
+
+### 2026-11-30：彈幕開關關閉後又自己打開（#71）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 使用者反映彈幕開關按了還會自己打開 |
+| 結果 | 原因：播放器 `PlayerActionMixin.toggleDanmaku()`（控制列彈幕按鈕、短按）只改狀態沒存檔，下一部影片 `loadSettings()` 讀回 `danmaku_enabled`（預設 true）；設定選單與直播的開關本來就有存檔。修正：切換後呼叫 `saveSettings()`。`flutter analyze` 無問題，x64 release 已建置；模擬器未啟動，未安裝、未實測。已開 #71，於 btr.30 發布（`17dff2e`） |
+
+### 2026-11-30：App 內更新只顯示新增與修正（#72）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | App 內更新時只顯示新增、修改了什麼功能，不要把整份發布頁文字丟上去 |
+| 結果 | 新增 `UpdateService.releaseChanges()`：只擷取「新功能與改進」「修正」段落（英文介面取 `New and improved`、`Fixes`），去掉 `**`、反引號，清單改為 `•`；找不到段落時顯示整份內文。`about_settings.dart` 的更新對話框改用它。新增 `test/release_changes_test.dart`（3 項通過），`flutter analyze` 無問題。發布說明段落標題的限制寫入專案 `CLAUDE.md`。於 btr.30 發布（`4b36e21`） |
+
+### 2026-11-30：發布 v1.2.2-btr.30
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 「commit 一下並發布」 |
+| 結果 | commit `17dff2e`（#71 彈幕開關存檔）、`4b36e21`（#72 App 內更新只顯示新增與修正）、`16705f8`（專案 `CLAUDE.md`）、`1585521`（版本 `1.2.2-btr.30+34`）、`4bf62d0`（發布說明 `docs/work/release-btr.30/release-notes-btr.30.md`，依新段落標題規則撰寫）。排除只有排版差異的 `btr_config.dart`、`app_restart.dart` 與 `img/`、`log/`。`flutter analyze` 無問題、333 項測試通過；versionCode 2034／1034，簽章 `17fcf8ed…`，arm64-v8a 39.6MB、armeabi-v7a 33.1MB。已 push，GitHub Release v1.2.2-btr.30 已發布，F-Droid workflow 成功且 `index-v1.json` 已含 btr.30。#71、#72 已關閉並留版本 |
