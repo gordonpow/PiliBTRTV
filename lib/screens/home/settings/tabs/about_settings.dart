@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../../services/report_send_service.dart';
 import '../../../../services/settings_service.dart';
 import '../../../../services/update_service.dart';
+import '../../../../utils/zh_convert.dart';
 import '../../../../widgets/error_report_dialog.dart';
 import '../widgets/setting_action_row.dart';
 import '../widgets/setting_picker_row.dart';
@@ -222,7 +223,14 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                 child: SingleChildScrollView(
                   controller: _scroll,
                   child: Text(
-                    info.body.isEmpty ? '（無版本說明）' : info.body,
+                    info.body.isEmpty
+                        ? '（無版本說明）'
+                        : UpdateService.releaseChanges(
+                            info.body,
+                            english: ZhConvert.needsEnglishPack(
+                              SettingsService.appLanguage,
+                            ),
+                          ),
                     style: const TextStyle(color: Colors.white70),
                   ),
                 ),

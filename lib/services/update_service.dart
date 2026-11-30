@@ -58,6 +58,42 @@ abstract final class UpdateService {
     return [for (var i = 1; i <= 4; i++) int.tryParse(m[i] ?? '') ?? 0];
   }
 
+  /// 發布說明中要在 App 內顯示的段落標題（只顯示新增與修改的內容，
+  /// 不顯示下載說明、注意事項等發布頁專用的文字）。
+  static const _zhSections = ['新功能與改進', '修正'];
+  static const _enSections = ['New and improved', 'Fixes'];
+
+  /// 從 GitHub release 的 Markdown 內文擷取「新功能與改進」「修正」段落
+  /// （[english] 為 true 時取英文段落），並去掉 Markdown 記號。
+  /// 找不到這些段落時（舊格式的發布說明）回傳整份內文。
+  static String releaseChanges(String body, {bool english = false}) {
+    final wanted = english ? _enSections : _zhSections;
+    final out = StringBuffer();
+    var keep = false;
+    for (final raw in body.split(RegExp(r'\r?\n'))) {
+      final line = raw.trimRight();
+      final heading = RegExp(r'^#{1,6}\s+(.*)$').firstMatch(line);
+      if (heading != null) {
+        final title = heading[1]!.trim();
+        keep = wanted.contains(title);
+        if (keep) {
+          if (out.isNotEmpty) out.writeln();
+          out.writeln(title);
+        }
+        continue;
+      }
+      if (!keep || line.trim().isEmpty) continue;
+      out.writeln(
+        line
+            .replaceAll('**', '')
+            .replaceAll('`', '')
+            .replaceFirstMapped(RegExp(r'^(\s*)[-*]\s+'), (m) => '${m[1]}• '),
+      );
+    }
+    final text = out.toString().trim();
+    return text.isEmpty ? body : text;
+  }
+
   static bool _isNewer(String tag, String current) {
     final a = _parse(tag), b = _parse(current);
     for (var i = 0; i < a.length; i++) {
