@@ -1,3 +1,11 @@
+/// 產生手機回報網頁。[replyTo]（6 碼英數回報編號）不為 null 時是「回覆開發者」模式。
+String phoneFeedbackPage({String? replyTo}) {
+  final id = replyTo != null && RegExp(r'^[A-Z0-9]{6}$').hasMatch(replyTo)
+      ? replyTo
+      : '';
+  return phoneFeedbackPageHtml.replaceFirst('__REPLY_TO__', id);
+}
+
 /// 手機回報網頁（由 LocalServer 在 GET /feedback 提供）
 ///
 /// 一律用 textContent 寫入內容，不使用 innerHTML。
@@ -28,11 +36,11 @@ textarea{display:block;width:100%;min-height:160px;padding:11px 12px;font-size:1
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>回報問題／建議</h1>
+<div class="wrap" id="wrap" data-reply="__REPLY_TO__">
+  <h1 id="title">回報問題／建議</h1>
   <div class="card">
-    <p class="hint">請確認手機與電視連接同一個 Wi-Fi。「問題」會一併附上診斷報告；「建議」只附上文字、App 版本與裝置型號。</p>
-    <div class="types">
+    <p class="hint" id="hint">請確認手機與電視連接同一個 Wi-Fi。「問題」會一併附上診斷報告；「建議」只附上文字、App 版本與裝置型號。</p>
+    <div class="types" id="types">
       <label><input type="radio" name="type" value="issue" checked>問題</label>
       <label><input type="radio" name="type" value="suggestion">建議</label>
     </div>
@@ -50,9 +58,21 @@ textarea{display:block;width:100%;min-height:160px;padding:11px 12px;font-size:1
   var btn = document.getElementById('send');
   var msg = document.getElementById('msg');
   var finished = false;
+  var replyTo = document.getElementById('wrap').getAttribute('data-reply') || '';
+
+  // 回覆開發者模式：不選類型，標題與說明改為回覆
+  if (replyTo) {
+    document.title = '回覆開發者';
+    document.getElementById('title').textContent = '回覆開發者（回報 ' + replyTo + '）';
+    document.getElementById('hint').textContent =
+      '請依電視上開發者的說明回覆。你的回覆會連同目前的診斷報告寄給開發者。';
+    document.getElementById('types').style.display = 'none';
+    text.placeholder = '請輸入你的回覆（最多 2000 字）';
+  }
 
   function show(t, cls){ msg.textContent = t; msg.className = cls || ''; }
   function selectedType(){
+    if (replyTo) return 'reply';
     var r = document.querySelector('input[name="type"]:checked');
     return r ? r.value : 'issue';
   }

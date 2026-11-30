@@ -4,6 +4,8 @@ import 'package:bili_tv_app/services/phone_feedback_service.dart';
 import 'package:bili_tv_app/services/report_send_service.dart';
 import 'package:bili_tv_app/services/report_share_service.dart';
 import 'package:bili_tv_app/services/report_status_service.dart';
+import 'package:bili_tv_app/services/settings_service.dart';
+import 'package:bili_tv_app/widgets/report_reply_dialog.dart';
 import 'package:bili_tv_app/widgets/zh_material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -17,6 +19,28 @@ Future<void> showErrorReportDialog(
     context: context,
     builder: (_) => _ErrorReportDialog(crashSection: crashSection),
   );
+}
+
+/// 產生報告並寄給開發者；成功時寫入回報紀錄。閃退自動回報與對話框共用。
+Future<ReportSendResult> sendErrorReport({
+  required ReportCategory category,
+  String? crashSection,
+}) async {
+  String text;
+  try {
+    text = await ErrorReportService.buildReport(crashSection: crashSection);
+  } catch (e) {
+    final dev = await ErrorReportService.deviceSummary();
+    text =
+        '（報告產生失敗：${e.runtimeType}）\n'
+        '裝置: ${dev['device']}\n'
+        'Android: ${dev['android']}';
+  }
+  final result = await ReportSendService.send(category: category, report: text);
+  if (result.ok) {
+    await ReportHistory.add(id: result.id, category: category);
+  }
+  return result;
 }
 
 enum _Stage { select, sending, sent, failed, confirm, share, phone }
@@ -170,25 +194,10 @@ class _ErrorReportDialogState extends State<_ErrorReportDialog> {
       _stage = _Stage.sending;
       _lastCategory = category;
     });
-    String text;
-    try {
-      text = await ErrorReportService.buildReport(
-        crashSection: widget.crashSection,
-      );
-    } catch (e) {
-      final dev = await ErrorReportService.deviceSummary();
-      text =
-          '（報告產生失敗：${e.runtimeType}）\n'
-          '裝置: ${dev['device']}\n'
-          'Android: ${dev['android']}';
-    }
-    final result = await ReportSendService.send(
+    final result = await sendErrorReport(
       category: category,
-      report: text,
+      crashSection: widget.crashSection,
     );
-    if (result.ok) {
-      await ReportHistory.add(id: result.id, category: category);
-    }
     if (!mounted) return;
     setState(() {
       if (result.ok) {
@@ -316,9 +325,50 @@ class _ErrorReportDialogState extends State<_ErrorReportDialog> {
     final List<Widget> actions;
 
     switch (_stage) {
+      case _Stage.select when _hasCrash:
+        // 閃退後自動跳出：只問寄不寄，類別固定為閃退；預設焦點在「只寄這次」
+        content = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('要把這次閃退的報告寄給開發者（Email）嗎？', style: body),
+            const SizedBox(height: 8),
+            _btn(
+              '只寄這次',
+              () => _send(ReportCategory.crash),
+              primary: true,
+              autofocus: true,
+              wide: true,
+            ),
+            const SizedBox(height: 4),
+            _btn(
+              '以後都自動寄',
+              () async {
+                await SettingsService.setCrashAutoReport(true);
+                await _send(ReportCategory.crash);
+              },
+              primary: true,
+              wide: true,
+            ),
+            const SizedBox(height: 4),
+            _btn('取消', () => Navigator.of(context).pop(), wide: true),
+            const SizedBox(height: 8),
+            const Text('可在「設定 → 關於軟體 → 閃退自動回報」隨時更改。', style: body),
+            const SizedBox(height: 8),
+            const Text('報告包含：', style: body),
+            const Text('・上次閃退的原因與堆疊', style: body),
+            const Text('・App 版本、Android 版本、裝置型號、CPU 架構、螢幕解析度、語言', style: body),
+            const Text('・BTR 與畫質等設定摘要、是否已登入', style: body),
+            const Text('・App 最近的執行紀錄（log），用來找出哪裡出錯', style: body),
+            const Text('・匿名安裝 ID（用來限制回報次數，不含帳號資訊）', style: body),
+            const SizedBox(height: 8),
+            const Text('不包含：帳號、UID、Cookie、登入憑證、觀看與搜尋紀錄、IP 位址。', style: body),
+          ],
+        );
+        actions = [_btn('用手機輸入', _startPhoneInput), _btn('改用手機查看', _share)];
       case _Stage.select:
-        // 閃退後自動跳出時，預設焦點放在「取消」，避免誤送；手動開啟則停在第一個類別
-        final defaultCat = _hasCrash ? null : ReportCategory.values.first;
+        // 手動開啟：預設焦點停在第一個類別
+        final defaultCat = ReportCategory.values.first;
         content = Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -350,7 +400,7 @@ class _ErrorReportDialogState extends State<_ErrorReportDialog> {
         actions = [
           _btn('用手機輸入', _startPhoneInput),
           _btn('改用手機查看', _share),
-          _btn('取消', () => Navigator.of(context).pop(), autofocus: _hasCrash),
+          _btn('取消', () => Navigator.of(context).pop()),
         ];
       case _Stage.sending:
         content = const Row(
@@ -632,13 +682,34 @@ class _ReportRecordTile extends StatelessWidget {
         return const Color(0xFFFFB74D);
       case ReportStatusKind.cannotReproduce:
         return const Color(0xFF9E9E9E);
+      case ReportStatusKind.needInfo:
+        return const Color(0xFFfb7299);
     }
   }
+
+  bool get _hasReply => status?.message != null;
 
   @override
   Widget build(BuildContext context) {
     return Focus(
       autofocus: autofocus,
+      // 有開發者回覆時，按確定開啟回覆內容
+      onKeyEvent: (node, event) {
+        if (!_hasReply || event is! KeyDownEvent) return KeyEventResult.ignored;
+        final k = event.logicalKey;
+        if (k != LogicalKeyboardKey.select &&
+            k != LogicalKeyboardKey.enter &&
+            k != LogicalKeyboardKey.numpadEnter &&
+            k != LogicalKeyboardKey.gameButtonA) {
+          return KeyEventResult.ignored;
+        }
+        showReportReplyDialog(
+          context,
+          reportId: record.id.trim().toUpperCase(),
+          status: status!,
+        );
+        return KeyEventResult.handled;
+      },
       onFocusChange: (f) {
         if (f) {
           Scrollable.ensureVisible(
@@ -707,6 +778,18 @@ class _ReportRecordTile extends StatelessWidget {
                   '${formatReportTime(record.time)}　${record.category}',
                   style: const TextStyle(color: Colors.white54, fontSize: 13),
                 ),
+                if (_hasReply)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 2),
+                    child: Text(
+                      '開發者有回覆，按確定查看',
+                      style: TextStyle(
+                        color: Color(0xFFfb7299),
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
                 if (status?.note != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),

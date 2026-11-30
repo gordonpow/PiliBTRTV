@@ -125,6 +125,7 @@ abstract final class SettingsIndex {
     SettingsEntry('自動檢查更新', '', SettingsCategory.about),
     SettingsEntry('檢查間隔', '', SettingsCategory.about),
     SettingsEntry('回報問題/建議', '送出錯誤報告或功能建議給開發者', SettingsCategory.about),
+    SettingsEntry('閃退自動回報', '閃退後自動寄出錯誤報告', SettingsCategory.about),
     SettingsEntry('回報紀錄', '查看 尚無紀錄 最近一次', SettingsCategory.about),
   ];
 

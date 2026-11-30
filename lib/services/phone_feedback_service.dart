@@ -12,7 +12,10 @@ import 'report_send_service.dart';
 /// 手機回報的類型。
 enum FeedbackType {
   issue('問題（手機輸入）'),
-  suggestion('建議');
+  suggestion('建議'),
+
+  /// 回覆開發者對某份回報的提問（[PhoneFeedbackService.start] 帶 replyTo）
+  reply('回覆');
 
   final String label;
   const FeedbackType(this.label);
@@ -20,6 +23,7 @@ enum FeedbackType {
   static FeedbackType? parse(Object? v) {
     if (v == 'issue') return FeedbackType.issue;
     if (v == 'suggestion') return FeedbackType.suggestion;
+    if (v == 'reply') return FeedbackType.reply;
     return null;
   }
 }
@@ -44,8 +48,11 @@ String composeFeedbackReport({
   required String version,
   required String device,
   String fullReport = '',
+  String? replyTo,
 }) {
   switch (type) {
+    case FeedbackType.reply:
+      return '回覆回報編號：${replyTo ?? '?'}\n使用者回覆：\n$text\n\n$fullReport';
     case FeedbackType.issue:
       return '使用者描述：\n$text\n\n$fullReport';
     case FeedbackType.suggestion:
@@ -112,6 +119,12 @@ class PhoneFeedbackService {
 
   String? _token;
   DateTime? _expiry;
+
+  /// 本次代碼要回覆的回報編號；null 表示一般回報。
+  String? _replyTo;
+
+  /// 本次代碼要回覆的回報編號（手機頁據此顯示回覆模式）。
+  String? get replyTo => _replyTo;
   int _badCount = 0;
   bool _sending = false;
 
@@ -120,8 +133,13 @@ class PhoneFeedbackService {
   bool get hasToken => _token != null;
 
   /// 產生代碼並回傳完整網址；沒有區網位址時回傳 null。
-  String? start() {
+  ///
+  /// [replyTo] 為要回覆的回報編號（6 碼英數），手機頁會改成「回覆開發者」。
+  String? start({String? replyTo}) {
     stop();
+    if (replyTo != null && !RegExp(r'^[A-Z0-9]{6}$').hasMatch(replyTo)) {
+      return null;
+    }
     final address = _addressProvider();
     if (address == null) return null;
     final rnd = Random.secure();
@@ -133,6 +151,7 @@ class PhoneFeedbackService {
     );
     _token = token;
     _expiry = _now().add(tokenLifetime);
+    _replyTo = replyTo;
     lastSent.value = null;
     return '$address/feedback?t=$token';
   }
@@ -140,6 +159,7 @@ class PhoneFeedbackService {
   /// 對話框關閉時呼叫：代碼立即失效。
   void stop() {
     _token = null;
+    _replyTo = null;
     _expiry = null;
     _badCount = 0;
   }
@@ -169,7 +189,12 @@ class PhoneFeedbackService {
     _sending = true;
     try {
       String fullReport = '';
-      if (type == FeedbackType.issue) {
+      // 回覆模式只接受 reply；一般模式不接受 reply
+      final replyTo = _replyTo;
+      if ((type == FeedbackType.reply) != (replyTo != null)) {
+        return {'ok': false, 'error': '回報類型不正確，請在電視上重新產生 QR 碼'};
+      }
+      if (type != FeedbackType.suggestion) {
         try {
           fullReport = await _fullReportBuilder();
         } catch (e) {
@@ -185,8 +210,10 @@ class PhoneFeedbackService {
         version: btrVersion,
         device: device,
         fullReport: fullReport,
+        replyTo: replyTo,
       );
-      final result = await _sender(report: report, categoryLabel: type.label);
+      final label = replyTo != null ? '回覆 $replyTo' : type.label;
+      final result = await _sender(report: report, categoryLabel: label);
       if (!result.ok) {
         // 限流等錯誤訊息原樣回給手機頁
         return {'ok': false, 'error': result.message};
@@ -194,7 +221,7 @@ class PhoneFeedbackService {
       await ReportHistory.add(
         id: result.id,
         category: ReportCategory.other,
-        categoryLabel: type.label,
+        categoryLabel: label,
       );
       stop();
       lastSent.value = FeedbackEvent(result.id, type);

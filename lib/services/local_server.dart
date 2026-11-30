@@ -421,7 +421,7 @@ class LocalServer {
         _loginJson(res, {'error': '連結已失效，請在電視上重新產生 QR 碼'}, 403);
       } else if (isPage) {
         res.headers.contentType = ContentType.html;
-        res.write(phoneFeedbackPageHtml);
+        res.write(phoneFeedbackPage(replyTo: service.replyTo));
       } else if (request.headers.contentType?.mimeType != 'application/json') {
         _loginJson(res, {'error': '資料格式不正確'}, 415);
       } else {

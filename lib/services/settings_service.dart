@@ -494,6 +494,17 @@ class SettingsService {
     await _prefs!.setBool(_cardPreviewKey, value);
   }
 
+  // 閃退自動回報：閃退後下次開啟 App 時不詢問，直接寄出報告（預設關）
+  static const String _crashAutoReportKey = 'crash_auto_report';
+
+  static bool get crashAutoReport =>
+      _prefs?.getBool(_crashAutoReportKey) ?? false;
+
+  static Future<void> setCrashAutoReport(bool value) async {
+    await init();
+    await _prefs!.setBool(_crashAutoReportKey, value);
+  }
+
   static const String _cardPreviewDanmakuKey = 'card_preview_danmaku';
 
   /// 影片卡片預覽時是否顯示彈幕（與播放頁的彈幕開關分開）

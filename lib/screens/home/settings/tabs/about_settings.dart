@@ -26,6 +26,7 @@ class AboutSettings extends StatefulWidget {
 
 class _AboutSettingsState extends State<AboutSettings> {
   bool _autoUpdate = SettingsService.autoUpdate;
+  bool _crashAutoReport = SettingsService.crashAutoReport;
   int _interval = SettingsService.updateIntervalHours;
 
   String? _lastReportId;
@@ -130,6 +131,16 @@ class _AboutSettingsState extends State<AboutSettings> {
             await showErrorReportDialog(context);
             _loadHistory();
           },
+        ),
+        SettingToggleRow(
+          label: '閃退自動回報',
+          subtitle: '閃退後下次開啟 App 時直接寄出錯誤報告，不再詢問',
+          value: _crashAutoReport,
+          onChanged: (v) async {
+            setState(() => _crashAutoReport = v);
+            await SettingsService.setCrashAutoReport(v);
+          },
+          sidebarFocusNode: widget.sidebarFocusNode,
         ),
         SettingActionRow(
           label: '回報紀錄',

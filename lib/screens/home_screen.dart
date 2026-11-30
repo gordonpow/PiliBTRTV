@@ -19,6 +19,9 @@ import '../services/settings_service.dart';
 import '../services/update_service.dart';
 import '../services/crash_report_service.dart';
 import '../widgets/error_report_dialog.dart';
+import '../services/report_send_service.dart';
+import '../services/report_status_service.dart';
+import '../widgets/report_reply_dialog.dart';
 
 /// 主頁框架 - 完全按照 animeone_tv_app 的方式
 class HomeScreen extends StatefulWidget {
@@ -86,22 +89,72 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
-  // 檢查上次是否有未確認的閃退紀錄
+  // 檢查上次是否有未確認的閃退紀錄，處理完再檢查開發者回覆（避免兩個對話框重疊）
   void _checkCrashReport() {
     Future.delayed(const Duration(seconds: 2), () async {
       if (!mounted) return;
-      final crash = await CrashReportService.lastCrash();
-      if (crash == null || !mounted) return;
-      final ts = crash['timestamp'];
       try {
-        final crashSection = CrashReportService.format(crash);
-        await showErrorReportDialog(context, crashSection: crashSection);
-      } finally {
-        if (ts is num) {
-          await CrashReportService.ack(ts.toInt());
-        }
+        await _handleCrash();
+      } catch (_) {
+        // 閃退回報失敗不影響後續的回覆檢查
       }
+      _startupChecksDone = true;
+      if (mounted) await _checkReportReplies(force: true);
     });
+  }
+
+  bool _checkingReplies = false;
+
+  /// 啟動時的閃退與回覆檢查完成前，回到前景不檢查回覆（避免對話框順序錯亂）
+  bool _startupChecksDone = false;
+
+  /// 有開發者的新回覆時跳出對話框（一次顯示一則）。
+  /// 只在首頁位於最上層時檢查與顯示，避免打斷播放或其他對話框；
+  /// 不在最上層時不下載，也不佔用檢查間隔，下次回到前景再檢查。
+  Future<void> _checkReportReplies({bool force = false}) async {
+    if (_checkingReplies || !_startupChecksDone) return;
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    _checkingReplies = true;
+    try {
+      final replies = await ReportReplyService.checkUnread(force: force);
+      for (final r in replies) {
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+        await showReportReplyDialog(
+          context,
+          reportId: r.record.id.trim().toUpperCase(),
+          status: r.status,
+        );
+      }
+    } catch (_) {
+    } finally {
+      _checkingReplies = false;
+    }
+  }
+
+  Future<void> _handleCrash() async {
+    final crash = await CrashReportService.lastCrash();
+    if (crash == null || !mounted) return;
+    final ts = crash['timestamp'];
+    try {
+      final crashSection = CrashReportService.format(crash);
+      // 已設定「閃退自動回報」：不詢問直接寄出；寄送失敗時改顯示對話框
+      if (SettingsService.crashAutoReport && ReportSendService.enabled) {
+        final result = await sendErrorReport(
+          category: ReportCategory.crash,
+          crashSection: crashSection,
+        );
+        if (result.ok) {
+          SettingsService.toast(null, '已自動回報上次閃退（編號 ${result.id}）');
+          return;
+        }
+        if (!mounted) return;
+      }
+      await showErrorReportDialog(context, crashSection: crashSection);
+    } finally {
+      if (ts is num) {
+        await CrashReportService.ack(ts.toInt());
+      }
+    }
   }
 
   // 啟用焦點系統
@@ -150,7 +203,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) UpdateService.startAuto();
+    if (state == AppLifecycleState.resumed) {
+      UpdateService.startAuto();
+      _checkReportReplies();
+    }
   }
 
   @override
