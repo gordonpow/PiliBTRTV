@@ -481,3 +481,47 @@
 |---|---|
 | 請求 | 「commit 一下並發布」 |
 | 結果 | commit `17dff2e`（#71 彈幕開關存檔）、`4b36e21`（#72 App 內更新只顯示新增與修正）、`16705f8`（專案 `CLAUDE.md`）、`1585521`（版本 `1.2.2-btr.30+34`）、`4bf62d0`（發布說明 `docs/work/release-btr.30/release-notes-btr.30.md`，依新段落標題規則撰寫）。排除只有排版差異的 `btr_config.dart`、`app_restart.dart` 與 `img/`、`log/`。`flutter analyze` 無問題、333 項測試通過；versionCode 2034／1034，簽章 `17fcf8ed…`，arm64-v8a 39.6MB、armeabi-v7a 33.1MB。已 push，GitHub Release v1.2.2-btr.30 已發布，F-Droid workflow 成功且 `index-v1.json` 已含 btr.30。#71、#72 已關閉並留版本 |
+
+### 2026-11-30：錯誤報告 ATQT3C 原生崩潰（#73）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 分析 `report-ATQT3C.txt` |
+| 結果 | btr.29、Google TV Streamer（32 位元行程）。返回首頁後焦點卡片預覽約 50 秒、期間幾乎每幀都慢，15:15:41 原生崩潰。推測與 #70 卡片預覽持續播放有關，未確認：`CrashChannel.kt` 不讀原生 tombstone，報告沒有堆疊；設定摘要也沒有繪圖引擎與卡片預覽設定。已開 #73 |
+| 後續 | 使用者選「補收原生崩潰資訊」與「請使用者補充」。#73 已留言詢問（是否停在首頁卡片預覽、繪圖引擎、頻率）。新增 `TombstoneParser.kt`：Android 12 以上原生崩潰時讀 `ApplicationExitInfo.traceInputStream` 的 protobuf tombstone（最多 8MB），擷取訊號、abort 訊息、cause 與崩潰執行緒前 40 個 frame（路徑只留檔名），寫入報告「系統 Trace」；設定摘要加上繪圖引擎、卡片預覽與預覽彈幕。模擬器（API 36 x86_64 debug 版）以 `run-as kill -ABRT` 觸發原生崩潰，經本機伺服器 `/api/report` 確認報告含 `signal 6 (SIGABRT)` 與 backtrace，新欄位正常。`flutter analyze` 無問題，x86_64 release 已裝回模擬器。尚未 commit |
+
+### 2026-11-30：閃退報告自動寄出選項（#74）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 閃退報告詢問使用者：取消、只寄一次、之後都自動寄；設定可隨時改；游標預設「只寄一次」 |
+| 結果 | 閃退對話框改為「只寄這次」（預設焦點）／「以後都自動寄」／「取消」，類別固定為閃退；新增設定「閃退自動回報」（`crash_auto_report`，預設關，關於軟體分頁，含搜尋索引）；開啟時 `home_screen.dart` 偵測到閃退直接呼叫 `sendErrorReport()` 寄出並 toast 編號，失敗改顯示對話框。寄送邏輯抽成 `sendErrorReport()` 與手動回報共用。`flutter analyze` 無問題、333 項測試通過；模擬器確認對話框畫面與預設焦點，未實際寄出（避免測試信），自動寄出路徑未實測。尚未 commit |
+
+### 2026-11-30：App 內顯示開發者回覆並引導使用者回覆（#75）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 依 PiliBTR 方式（`report_status.json`），讓使用者在 App 裡看到開發者的回覆，並引導他回應 |
+| 結果 | `report_status.json` 每筆可加 `message`（最多 1500 字）與新狀態 `need_info`（需要你的回覆）；`ReportReplyService` 在啟動（閃退對話框之後）與回到前景（間隔 1 小時）比對自己的回報紀錄，有未讀回覆時在首頁跳出 `report_reply_dialog.dart`，開啟即記為已讀（`report_reply_seen`，內容或日期改變會再顯示）。「用手機回覆」沿用手機回報頁的回覆模式（`FeedbackType.reply`，類別 `回覆 <編號>`，附診斷報告）。回報紀錄有回覆的項目按確定可再開。規則寫入 `CLAUDE.md`。新增 `test/report_reply_test.dart`，343 項測試通過、`flutter analyze` 無問題。模擬器以本機狀態檔（debug、`REPORT_STATUS_URL`）＋注入回報紀錄驗證：啟動跳出回覆、OK 開 QR、手機頁為回覆模式、重開不再跳出；未實際送出回覆信、回報紀錄點開未實測。尚未 commit |
+| 審查 | Sonnet 審查 diff（中 6、低 8）。採用：首頁不在最上層時不下載也不佔檢查間隔；啟動的閃退＋回覆檢查完成前略過回到前景的檢查；`_handleCrash` 例外不影響回覆檢查；按「返回」後不再產生手機代碼；`markSeen` 改在 mounted 檢查後且不等待（避免連按疊兩個對話框）；文件註解位置與排序說明。不採用：單例 token 衝突（現行路徑兩個對話框不會同時存在）、`markSeen` 序列化與離線時的檢查間隔（影響小）、不合法編號的錯誤訊息（編號由 App 產生，格式固定）。修正後 343 項測試通過、`flutter analyze` 無問題，x86_64 release 已裝到模擬器 |
+
+### 2026-11-30：issue 留言 /reply 同步到 App（#76）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 做 GitHub Action，在 issue 回覆就同步到 App |
+| 結果 | 新增 `.github/workflows/report-reply-sync.yml` 與 `.github/scripts/report_reply_sync.py`：OWNER 留言第一行 `/reply <編號>[,<編號>] [狀態]`（預設 `need_info`），可選 `note:` 行，其餘為 `message`；寫入 `report_status.json`、以 github-actions[bot] push 到 main，並在 issue 留言 ✅／⚠️ 結果。留言內容只經環境變數傳入；concurrency 序列化。本機測試：多編號、note、Markdown 清理、CRLF、錯誤編號／狀態／空內容、非指令留言皆符合預期。workflow 尚未推上 main，未在 GitHub 上實跑。用法寫入 `CLAUDE.md`。尚未 commit |
+
+### 2026-11-30：回報腳本為 PiliBTR 自動開 GitHub issue（PiliBTR 對話中修改）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | PiliBTR 的 App 內回報自動在 GitHub 開 issue，開發者在 issue 回覆後回報者能在 App 看到 |
+| 結果 | `docs/report-gmail/apps_script.gs` 新增 `createIssue`：只對 `app == PiliBTR` 且 `publicIssue == true` 的回報在 `gordonpow/PiliBTR` 開 issue，只放編號、類型、版本、裝置、Android 與描述，日誌與安裝 ID 只寄信；token 放指令碼屬性 `GITHUB_TOKEN`，失敗不影響寄信，信件加 issue 網址；README 新增第六節部署步驟。PiliBTRTV 的回報照舊只寄信。node 模擬測試通過；未 commit，需重新部署 Apps Script |
+
+### 2026-11-30：發布 v1.2.2-btr.31
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | commit 並發布 btr.31 |
+| 結果 | commit `28f5dbd`（#73 原生崩潰堆疊與設定摘要）、`d3b744e`（#74 閃退自動回報、#75 App 內開發者回覆）、`f3531b6`（#76 `/reply` 同步 Action）、`079d7ff`（`CLAUDE.md`）、`4d2c0ef`（版本 `1.2.2-btr.31+35`）、發布說明 `docs/work/release-btr.31/release-notes-btr.31.md`。排除另一工作階段修改的 `docs/report-gmail/`（PiliBTR 自動開 issue），以及只有排版差異的 `btr_config.dart`、`app_restart.dart` 與 `img/`、`log/`。`flutter analyze` 無問題、343 項測試通過；versionCode 2035／1035，簽章 `17fcf8ed…`。已 push，GitHub Release v1.2.2-btr.31 已發布，F-Droid workflow 成功且 `index-v1.json` 含 btr.31。#74–#76 已關閉並留版本；#73 保持開啟。於 #73 以 `/reply ATQT3C need_info` 留言，Action 成功（bot commit `8380819`，raw 檔已含 ATQT3C）並回覆 ✅ |
