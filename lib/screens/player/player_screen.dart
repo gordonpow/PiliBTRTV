@@ -328,6 +328,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               // 簡介／留言面板
               if (showInfoPanel)
                 InfoPanel(
+                  key: infoPanelKey,
                   videoInfo: fullVideoInfo,
                   aid: aid ?? 0,
                   isPgc: isPgc,

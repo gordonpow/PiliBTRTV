@@ -159,4 +159,60 @@ void main() {
     expect(page.items.single.emotes, isEmpty);
     expect(page.items.single.pictures, isEmpty);
   });
+
+  group('parseSubReplyPage', () {
+    Map<String, dynamic> reply(int id) => {
+      'rpid': id,
+      'member': {'uname': 'u$id'},
+      'content': {'message': 'm$id'},
+    };
+
+    test('解析回覆並依總數判斷是否還有下一頁', () {
+      final page = parseSubReplyPage(
+        {
+          'code': 0,
+          'data': {
+            'page': {'num': 1, 'size': 2, 'count': 3},
+            'replies': [reply(1), reply(2)],
+          },
+        },
+        pn: 1,
+        ps: 2,
+      )!;
+      expect(page.items.map((e) => e.rpid), [1, 2]);
+      expect(page.items.first.message, 'm1');
+      expect(page.isEnd, isFalse);
+      expect(page.nextOffset, '2');
+
+      final last = parseSubReplyPage(
+        {
+          'code': 0,
+          'data': {
+            'page': {'num': 2, 'size': 2, 'count': 3},
+            'replies': [reply(3)],
+          },
+        },
+        pn: 2,
+        ps: 2,
+      )!;
+      expect(last.isEnd, isTrue);
+    });
+
+    test('replies 為 null 視為結束；錯誤碼回傳 null', () {
+      final page = parseSubReplyPage(
+        {
+          'code': 0,
+          'data': {
+            'page': {'count': 0},
+            'replies': null,
+          },
+        },
+        pn: 1,
+        ps: 20,
+      )!;
+      expect(page.items, isEmpty);
+      expect(page.isEnd, isTrue);
+      expect(parseSubReplyPage({'code': -404}, pn: 1, ps: 20), isNull);
+    });
+  });
 }

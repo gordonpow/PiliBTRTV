@@ -4,6 +4,7 @@ import 'package:video_player/video_player.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import '../player_screen.dart';
 import '../video_actions_controller.dart';
+import '../widgets/info_panel.dart';
 import '../widgets/settings_panel.dart';
 import '../../../models/subtitle.dart';
 import '../../../models/video.dart' as models;
@@ -265,6 +266,7 @@ mixin PlayerStateMixin on State<PlayerScreen> {
   bool upSpaceOpen = false; // UP主全螢幕頁面開啟中（禁止播放器自行導航、防重入）
   bool showRelatedPanel = false;
   bool showInfoPanel = false; // 簡介／留言面板
+  final GlobalKey<InfoPanelState> infoPanelKey = GlobalKey<InfoPanelState>();
   bool relatedExpanded = false; // 相關影片：false = 一排，true = 展開
 
   // 進度條聚焦模式

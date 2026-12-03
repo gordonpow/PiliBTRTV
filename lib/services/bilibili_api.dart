@@ -265,4 +265,11 @@ class BilibiliApi {
     required int aid,
     String offset = '',
   }) => ReplyApi.getReplies(aid: aid, offset: offset);
+
+  /// 取得某則留言底下的回覆（樓中樓，失敗回傳 null）
+  static Future<ReplyPage?> getSubReplies({
+    required int aid,
+    required int root,
+    int pn = 1,
+  }) => ReplyApi.getSubReplies(aid: aid, root: root, pn: pn);
 }

@@ -119,6 +119,36 @@ ReplyPage? parseReplyPage(Map<String, dynamic> json, {bool firstPage = false}) {
   }
 }
 
+/// 純函式解析樓中樓回覆頁（B 站 x/v2/reply/reply，供測試）。
+///
+/// [pn]：這一頁的頁碼；[ps]：每頁筆數。`nextOffset` 放下一頁的頁碼字串，
+/// 沒有更多時 `isEnd` 為 true。
+ReplyPage? parseSubReplyPage(
+  Map<String, dynamic> json, {
+  required int pn,
+  required int ps,
+}) {
+  try {
+    if (json['code'] != 0) return null;
+    final data = json['data'] as Map<String, dynamic>?;
+    if (data == null) return null;
+    final list = data['replies'] as List? ?? const [];
+    final items = <ReplyItem>[];
+    for (final r in list) {
+      if (r is Map<String, dynamic>) {
+        final item = _parseItem(r, isTop: false);
+        if (item != null) items.add(item);
+      }
+    }
+    final page = data['page'] as Map<String, dynamic>?;
+    final count = page?['count'] as int? ?? 0;
+    final isEnd = items.isEmpty || pn * ps >= count;
+    return ReplyPage(items: items, nextOffset: '${pn + 1}', isEnd: isEnd);
+  } catch (_) {
+    return null;
+  }
+}
+
 ReplyItem? _parseItem(Map<String, dynamic> r, {required bool isTop}) {
   try {
     final rpid = r['rpid'] as int?;

@@ -57,6 +57,8 @@ mixin PlayerEventMixin on PlayerActionMixin {
     }
 
     if (showInfoPanel) {
+      // 回覆頁先回到留言列表，再按一次才關閉面板
+      if (infoPanelKey.currentState?.handleBack() ?? false) return;
       closeInfoPanel();
       return;
     }
@@ -326,7 +328,9 @@ mixin PlayerEventMixin on PlayerActionMixin {
         if (event.logicalKey != LogicalKeyboardKey.escape) {
           backKeyJustHandled = true;
         }
-        closeInfoPanel();
+        if (!(infoPanelKey.currentState?.handleBack() ?? false)) {
+          closeInfoPanel();
+        }
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;

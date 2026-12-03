@@ -5,14 +5,17 @@ import 'package:bili_tv_app/utils/anim.dart';
 import 'package:bili_tv_app/utils/format_count.dart';
 import 'package:bili_tv_app/widgets/content_text.dart';
 import 'package:bili_tv_app/widgets/zh_material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import '../focus/player_focus_handler.dart';
 
 /// 播放器右側的資訊面板：簡介與留言兩個分頁。
 ///
-/// 自管焦點。左右鍵切換分頁，上下鍵捲動簡介或逐則移動留言，
-/// 確認鍵在留言載入失敗時重試。返回鍵不處理，交給播放器的全域按鍵處理
-/// （關閉面板並把焦點還給控制列的「簡介」按鈕）。
+/// 自管焦點。左右鍵切換分頁，上下鍵捲動簡介或逐則移動留言
+/// （留言比畫面長時先在留言內捲動，看到底才移到下一則），
+/// 確認鍵開啟該則留言的回覆，載入失敗時重試。
+/// 返回鍵在回覆頁時回到留言列表（[InfoPanelState.handleBack]），
+/// 其他情況交給播放器的全域按鍵處理（關閉面板並把焦點還給控制列的「簡介」按鈕）。
 class InfoPanel extends StatefulWidget {
   /// 完整影片資訊（fullVideoInfo）
   final Map? videoInfo;
@@ -31,10 +34,10 @@ class InfoPanel extends StatefulWidget {
   });
 
   @override
-  State<InfoPanel> createState() => _InfoPanelState();
+  State<InfoPanel> createState() => InfoPanelState();
 }
 
-class _InfoPanelState extends State<InfoPanel> {
+class InfoPanelState extends State<InfoPanel> {
   static const double _descScrollStep = 120;
 
   final FocusNode _focusNode = FocusNode(debugLabel: 'infoPanel');
@@ -54,6 +57,29 @@ class _InfoPanelState extends State<InfoPanel> {
   bool _started = false;
   int _selected = 0;
 
+  // 回覆頁（樓中樓）：_thread 不為 null 時顯示該則留言與其回覆
+  final ScrollController _threadScroll = ScrollController();
+  final Map<int, GlobalKey> _threadKeys = {};
+  ReplyItem? _thread;
+  final List<ReplyItem> _sub = [];
+  final Set<int> _subSeen = {};
+  int _subPage = 1;
+  bool _subEnd = false;
+  bool _subLoading = false;
+  bool _subError = false;
+  int _subSelected = 0; // 0 是根留言，之後是回覆
+
+  bool get _inThread => _thread != null;
+
+  /// 目前列表的項目：回覆頁為根留言加回覆
+  List<ReplyItem> get _items => _inThread ? [_thread!, ..._sub] : _replies;
+  int get _sel => _inThread ? _subSelected : _selected;
+  Map<int, GlobalKey> get _keys => _inThread ? _threadKeys : _itemKeys;
+  ScrollController get _listScroll => _inThread ? _threadScroll : _replyScroll;
+  bool get _listEnd => _inThread ? _subEnd : _isEnd;
+  bool get _listLoading => _inThread ? _subLoading : _loading;
+  bool get _listError => _inThread ? _subError : _error;
+
   @override
   void initState() {
     super.initState();
@@ -69,6 +95,7 @@ class _InfoPanelState extends State<InfoPanel> {
     _focusNode.dispose();
     _descScroll.dispose();
     _replyScroll.dispose();
+    _threadScroll.dispose();
     super.dispose();
   }
 
@@ -104,27 +131,146 @@ class _InfoPanelState extends State<InfoPanel> {
     }
   }
 
-  void _moveSelection(int delta) {
-    if (_replies.isEmpty) return;
-    final next = (_selected + delta).clamp(0, _replies.length - 1);
-    if (next != _selected) setState(() => _selected = next);
-    if (next >= _replies.length - 3 && !_isEnd && !_loading && !_error) {
-      _loadMore();
-    }
+  Future<void> _loadSub() async {
+    final root = _thread;
+    if (root == null || _subLoading || _subEnd) return;
+    final aid = widget.aid;
+    setState(() {
+      _subLoading = true;
+      _subError = false;
+    });
+    final page = await BilibiliApi.getSubReplies(
+      aid: aid,
+      root: root.rpid,
+      pn: _subPage,
+    );
+    // 等待期間離開回覆頁或換了別則留言：丟棄結果
+    if (!mounted || aid != widget.aid || _thread?.rpid != root.rpid) return;
+    setState(() {
+      _subLoading = false;
+      if (page == null) {
+        _subError = true;
+        return;
+      }
+      for (final r in page.items) {
+        if (_subSeen.add(r.rpid)) _sub.add(r);
+      }
+      _subPage++;
+      _subEnd = page.isEnd;
+    });
+  }
+
+  void _openThread(ReplyItem r) {
+    setState(() {
+      _thread = r;
+      _sub.clear();
+      _subSeen.clear();
+      _threadKeys.clear();
+      _subPage = 1;
+      _subEnd = false;
+      _subLoading = false;
+      _subError = false;
+      _subSelected = 0;
+    });
+    _loadSub();
+  }
+
+  void _closeThread() {
+    setState(() => _thread = null);
+    // 回到列表後把原本選取的留言捲回畫面內
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || next >= _replies.length) return;
-      final ctx = _itemKeys[_replies[next].rpid]?.currentContext;
+      if (!mounted || _selected >= _replies.length) return;
+      final ctx = _itemKeys[_replies[_selected].rpid]?.currentContext;
+      if (ctx != null) Scrollable.ensureVisible(ctx, alignment: 0.3);
+    });
+  }
+
+  /// 返回鍵：在回覆頁時回到留言列表並回傳 true；否則回傳 false（由播放器關閉面板）。
+  bool handleBack() {
+    if (!_inThread) return false;
+    _closeThread();
+    return true;
+  }
+
+  /// 目前選取的留言超出畫面時，先在留言內捲動一段；有捲動回傳 true。
+  bool _scrollWithinItem(int delta) {
+    final scroll = _listScroll;
+    if (!scroll.hasClients) return false;
+    final items = _items;
+    if (_sel >= items.length) return false;
+    final ro = _keys[items[_sel].rpid]?.currentContext?.findRenderObject();
+    if (ro == null || !ro.attached) return false;
+    final viewport = RenderAbstractViewport.maybeOf(ro);
+    if (viewport == null) return false;
+    final pos = scroll.position;
+    final step = pos.viewportDimension * 0.6;
+    double? target;
+    if (delta > 0) {
+      // 留言底部對齊畫面底部所需的捲動位置
+      final bottom = viewport.getOffsetToReveal(ro, 1.0).offset;
+      if (bottom > pos.pixels + 4) {
+        target = (pos.pixels + step).clamp(pos.pixels, bottom);
+      }
+    } else {
+      // 留言頂部對齊畫面頂部所需的捲動位置
+      final top = viewport.getOffsetToReveal(ro, 0.0).offset;
+      if (top < pos.pixels - 4) {
+        target = (pos.pixels - step).clamp(top, pos.pixels);
+      }
+    }
+    if (target == null) return false;
+    scroll.animateTo(
+      target.clamp(0.0, pos.maxScrollExtent),
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+    );
+    return true;
+  }
+
+  /// 比可視高度的 70% 還高的留言
+  bool _isTall(BuildContext? ctx, ScrollController scroll) {
+    final box = ctx?.findRenderObject();
+    return box is RenderBox &&
+        box.hasSize &&
+        scroll.hasClients &&
+        box.size.height > scroll.position.viewportDimension * 0.7;
+  }
+
+  void _moveSelection(int delta) {
+    final items = _items;
+    if (items.isEmpty) return;
+    if (_scrollWithinItem(delta)) return;
+    final next = (_sel + delta).clamp(0, items.length - 1);
+    if (next != _sel) {
+      setState(() {
+        if (_inThread) {
+          _subSelected = next;
+        } else {
+          _selected = next;
+        }
+      });
+    }
+    if (next >= items.length - 3 && !_listEnd && !_listLoading && !_listError) {
+      _inThread ? _loadSub() : _loadMore();
+    }
+    final keys = _keys;
+    final scroll = _listScroll;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || next >= items.length) return;
+      final ctx = keys[items[next].rpid]?.currentContext;
+      final tall = _isTall(ctx, scroll);
       if (ctx != null) {
+        // 長留言：往下移到時對齊頂部、往上移到時對齊底部，之後在留言內捲動
         Scrollable.ensureVisible(
           ctx,
-          alignment: 0.3,
+          alignment: tall ? (delta < 0 ? 1.0 : 0.0) : 0.3,
           duration: const Duration(milliseconds: 120),
         );
       }
-      // 選到最後一則時，一併捲到底，露出「沒有更多留言」
-      if (next == _replies.length - 1 && _replyScroll.hasClients) {
-        _replyScroll.animateTo(
-          _replyScroll.position.maxScrollExtent,
+      // 選到最後一則（且不是長留言）時，一併捲到底，露出「沒有更多」
+      if (next == items.length - 1 && !tall && scroll.hasClients) {
+        scroll.animateTo(
+          scroll.position.maxScrollExtent,
           duration: const Duration(milliseconds: 120),
           curve: Curves.easeOut,
         );
@@ -154,8 +300,10 @@ class _InfoPanelState extends State<InfoPanel> {
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowLeft) {
       if (event is KeyDownEvent) {
-        // 簡介分頁按左鍵關閉面板；留言分頁回到簡介
-        if (_tab == 0) {
+        // 簡介分頁按左鍵關閉面板；回覆頁回到留言列表；留言分頁回到簡介
+        if (_inThread) {
+          _closeThread();
+        } else if (_tab == 0) {
           widget.onClose();
         } else {
           _switchTab(0);
@@ -164,7 +312,7 @@ class _InfoPanelState extends State<InfoPanel> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowRight) {
-      if (event is KeyDownEvent) _switchTab(1);
+      if (event is KeyDownEvent && !_inThread) _switchTab(1);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowUp ||
@@ -179,10 +327,14 @@ class _InfoPanelState extends State<InfoPanel> {
     }
     if (event is KeyDownEvent &&
         PlayerFocusHandler.isSelectKey(event) &&
-        _tab == 1 &&
-        _error &&
-        !_loading) {
-      _loadMore();
+        _tab == 1) {
+      if (_listError && !_listLoading) {
+        _inThread ? _loadSub() : _loadMore();
+      } else if (!_inThread &&
+          _selected < _replies.length &&
+          _replies[_selected].replyCount > 0) {
+        _openThread(_replies[_selected]);
+      }
     }
     // 面板開啟時吞掉其他按鍵，避免誤操作播放器
     return KeyEventResult.handled;
@@ -208,7 +360,7 @@ class _InfoPanelState extends State<InfoPanel> {
                 Expanded(
                   // 只淡入、不保留舊分頁：留言與簡介共用 GlobalKey／捲動控制器
                   child: TweenAnimationBuilder<double>(
-                    key: ValueKey(_tab),
+                    key: ValueKey('$_tab-${_thread?.rpid}'),
                     tween: Tween(begin: 0, end: 1),
                     duration: Anim.of(Anim.fast),
                     builder: (_, t, child) => Opacity(opacity: t, child: child),
@@ -377,6 +529,7 @@ class _InfoPanelState extends State<InfoPanel> {
   }
 
   Widget _buildReplies() {
+    if (_inThread) return _buildThread();
     if (_replies.isEmpty) {
       if (_error) return _hint('留言載入失敗，按確認鍵重試');
       if (_loading || !_started) return _hint('載入中…');
@@ -388,7 +541,8 @@ class _InfoPanelState extends State<InfoPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < _replies.length; i++) _buildReply(i),
+          for (var i = 0; i < _replies.length; i++)
+            _buildReply(_replies[i], i == _selected, _itemKeys),
           if (_error)
             _hint('留言載入失敗，按確認鍵重試')
           else if (_loading)
@@ -397,6 +551,64 @@ class _InfoPanelState extends State<InfoPanel> {
             _hint('沒有更多留言'),
         ],
       ),
+    );
+  }
+
+  /// 回覆頁：根留言在最上方，下面是回覆（縮排）
+  Widget _buildThread() {
+    final root = _thread!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          child: Row(
+            children: [
+              const Icon(Icons.arrow_back, color: Colors.white54, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '返回留言 · 共 ${root.replyCount} 則回覆',
+                  style: const TextStyle(color: Colors.white54, fontSize: 15),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            controller: _threadScroll,
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildReply(
+                  root,
+                  _subSelected == 0,
+                  _threadKeys,
+                  showCount: false,
+                ),
+                for (var i = 0; i < _sub.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 24),
+                    child: _buildReply(
+                      _sub[i],
+                      _subSelected == i + 1,
+                      _threadKeys,
+                      showCount: false,
+                    ),
+                  ),
+                if (_subError)
+                  _hint('回覆載入失敗，按確認鍵重試')
+                else if (_subLoading)
+                  _hint('載入中…')
+                else if (_subEnd)
+                  _hint(_sub.isEmpty ? '沒有回覆' : '沒有更多回覆'),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -430,11 +642,14 @@ class _InfoPanelState extends State<InfoPanel> {
     );
   }
 
-  Widget _buildReply(int index) {
-    final r = _replies[index];
-    final selected = index == _selected;
+  Widget _buildReply(
+    ReplyItem r,
+    bool selected,
+    Map<int, GlobalKey> keys, {
+    bool showCount = true,
+  }) {
     return Container(
-      key: _itemKeys.putIfAbsent(r.rpid, () => GlobalKey()),
+      key: keys.putIfAbsent(r.rpid, () => GlobalKey()),
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -514,10 +729,12 @@ class _InfoPanelState extends State<InfoPanel> {
               children: [for (final src in r.pictures) _buildPicture(src)],
             ),
           ],
-          if (r.replyCount > 0) ...[
+          if (showCount && r.replyCount > 0) ...[
             const SizedBox(height: 6),
             Text(
-              '共 ${r.replyCount} 則回覆',
+              selected
+                  ? '共 ${r.replyCount} 則回覆 · 按確認鍵查看'
+                  : '共 ${r.replyCount} 則回覆',
               style: const TextStyle(color: Colors.white54, fontSize: 14),
             ),
           ],
