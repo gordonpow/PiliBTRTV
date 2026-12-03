@@ -525,3 +525,17 @@
 |---|---|
 | 請求 | commit 並發布 btr.31 |
 | 結果 | commit `28f5dbd`（#73 原生崩潰堆疊與設定摘要）、`d3b744e`（#74 閃退自動回報、#75 App 內開發者回覆）、`f3531b6`（#76 `/reply` 同步 Action）、`079d7ff`（`CLAUDE.md`）、`4d2c0ef`（版本 `1.2.2-btr.31+35`）、發布說明 `docs/work/release-btr.31/release-notes-btr.31.md`。排除另一工作階段修改的 `docs/report-gmail/`（PiliBTR 自動開 issue），以及只有排版差異的 `btr_config.dart`、`app_restart.dart` 與 `img/`、`log/`。`flutter analyze` 無問題、343 項測試通過；versionCode 2035／1035，簽章 `17fcf8ed…`。已 push，GitHub Release v1.2.2-btr.31 已發布，F-Droid workflow 成功且 `index-v1.json` 含 btr.31。#74–#76 已關閉並留版本；#73 保持開啟。於 #73 以 `/reply ATQT3C need_info` 留言，Action 成功（bot commit `8380819`，raw 檔已含 ATQT3C）並回覆 ✅ |
+
+### 2026-12-03：快轉縮圖列、長留言捲動、留言回覆、電視回報同步 GitHub（#78–#81）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 1. 快轉預覽改成 Netflix TV 式多張縮圖，選取固定在中間。2. 長留言看不完，下鍵直接跳下一則。3. 留言按確認鍵看回覆。4. 使用者回報還是無法與 GitHub 同步 |
+| 結果 | #78 `seek_thumbnail_strip.dart`：中央大卡固定在畫面中間、左右各 3 張鄰格（越遠越淡），保留 #69 的位置畫面與抽幀（無雪碧圖時中央先抽、再抽鄰格，LRU 快取 40 格）。#79 `info_panel.dart`：留言超出畫面時上下鍵先在留言內捲動。#80 新增 `ReplyApi.getSubReplies`（`x/v2/reply/reply`）與 `parseSubReplyPage`，確認鍵開回覆頁，返回／左鍵回列表（播放器返回鍵先呼叫 `InfoPanelState.handleBack`）。#81 原因：`apps_script.gs` 只對 PiliBTR 開 issue、TV 未送 `publicIssue`；App 改送 `publicIssue`、`description`，手機頁註明文字會公開；腳本對 PiliBTRTV 在本 repo 開 issue、`回覆 XXXXXX` 改在原 issue 留言；`/reply` 在 `[回報 XXXXXX]` issue 可省略編號。需要使用者把 token 加入 PiliBTRTV repo 並重新部署 Apps Script。`flutter analyze` 無問題、345 項測試通過。未做獨立審查（UI 與腳本，主對話自我檢查）。另：誤用 `dart format lib test` 讓 17 個無關檔案只有排版變更，commit 時需排除 |
+
+### 2026-12-04：發布 v1.2.2-btr.32
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 使用者已重新部署 Apps Script（token 加入 PiliBTRTV），要求 commit 並發布新版 |
+| 結果 | commit `88e7413`（#78）、`41381b2`（#79、#80）、`d882300`（#81，含先前 PiliBTR 自動開 issue 的 `docs/report-gmail/`）、`b979a42`（英文語言包補齊 73 條、`update_service` 段落標題加入排除清單，未翻譯 0）、`56e38bf`（版本 `1.2.2-btr.32+36`）、發布說明 `docs/work/release-btr.32/release-notes-btr.32.md`。排除只有排版差異的 `btr_config.dart`、`app_restart.dart`、`img/` 與 17 個被 `dart format` 改到的檔案。`flutter analyze` 無問題、345 項測試通過；versionCode 2036／1036，`libapp.so` 內含 `v1.2.2-btr.32`，arm64-v8a 39.6MB、armeabi-v7a 33.1MB。簽章 `17fcf8ed…`。已 push（`cf3762f`），GitHub Release v1.2.2-btr.32 已發布，F-Droid workflow 成功；#78–#81 已關閉並留版本。功能面未經實機驗證 |
