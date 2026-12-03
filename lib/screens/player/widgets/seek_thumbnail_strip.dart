@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'package:bili_tv_app/utils/anim.dart';
 import 'package:bili_tv_app/widgets/zh_material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -7,7 +8,8 @@ import '../../../models/videoshot.dart';
 import '../../../services/api/videoshot_api.dart';
 import '../../../services/frame_service.dart';
 
-/// 快退快進的進度條與預覽卡片 Overlay（卡片跟著進度位置平移）
+/// 快退快進的進度條與 Netflix 式縮圖列 Overlay：
+/// 選取的卡片固定在畫面中央並加框，左右各 3 張相鄰時間的縮圖跟著進度捲動。
 class SeekThumbnailStrip extends StatefulWidget {
   final VideoshotData? videoshotData;
   final Duration previewPosition;
@@ -42,9 +44,23 @@ class _SeekThumbnailStripState extends State<SeekThumbnailStrip> {
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
+  /// 中央卡片左右各顯示幾張
+  static const int _sideCount = 3;
+
+  /// 抽幀快取上限（格索引 → 圖片）
+  static const int _cacheLimit = 40;
+
   Timer? _debounceTimer;
-  Uint8List? _realFrameBytes;
   int? _currentFrameIndex;
+
+  /// 已抽到的真實畫面，依格索引快取；按住快轉經過的格與左右鄰格都會留著
+  final LinkedHashMap<int, Uint8List> _frames = LinkedHashMap();
+
+  /// 每次位置變動加 1，讓過期的抽幀工作停止
+  int _fetchGen = 0;
+
+  /// 沒有雪碧圖時，中央卡片在新格抽幀回來前沿用上一張，避免按住快轉時變空白
+  Uint8List? _lastCenter;
 
   bool get _hasSprite =>
       widget.videoshotData != null && widget.videoshotData!.frameCount > 0;
@@ -75,6 +91,7 @@ class _SeekThumbnailStripState extends State<SeekThumbnailStrip> {
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _fetchGen++;
     super.dispose();
   }
 
@@ -91,29 +108,58 @@ class _SeekThumbnailStripState extends State<SeekThumbnailStrip> {
     return Duration(milliseconds: k * _noSpriteStepMs);
   }
 
+  /// 格索引是否在影片範圍內
+  bool _validIndex(int k) {
+    if (k < 0) return false;
+    if (_hasSprite) return k < widget.videoshotData!.frameCount;
+    final total = widget.duration.inMilliseconds;
+    return total <= 0 || k * _noSpriteStepMs <= total;
+  }
+
+  void _putFrame(int k, Uint8List bytes) {
+    _frames.remove(k);
+    _frames[k] = bytes;
+    while (_frames.length > _cacheLimit) {
+      _frames.remove(_frames.keys.first);
+    }
+  }
+
   void _checkFrameUpdate({bool force = false}) {
     final k = _indexAt(widget.previewPosition);
     if (!force && k == _currentFrameIndex) return;
 
     _debounceTimer?.cancel();
+    final gen = ++_fetchGen;
     _currentFrameIndex = k;
-    // 有雪碧圖時位置一變就回到雪碧圖；沒有雪碧圖時保留上一張抽幀，
-    // 避免按住快轉時卡片一直變空白（只在 initState／didUpdateWidget 呼叫，之後必定重建）
-    if (_hasSprite) _realFrameBytes = null;
+    // 來源（雪碧圖或抽幀網址）變了，舊的抽幀不再適用
+    if (force) {
+      _frames.clear();
+      _lastCenter = null;
+    }
 
     final url = widget.previewFrameUrl;
     if (url == null || url.isEmpty) return;
 
-    // 停止變動後擷取真實畫面幀；沒有雪碧圖時等待較短，讓預覽跟得上
+    // 停止變動後擷取真實畫面：先中央，再左右鄰格（沒有雪碧圖時鄰格才需要抽幀）。
+    // 只在 initState／didUpdateWidget 呼叫，之後必定重建。
     final delay = _hasSprite
         ? const Duration(milliseconds: 400)
         : const Duration(milliseconds: 150);
     _debounceTimer = Timer(delay, () async {
-      if (!mounted) return;
-      final targetK = k;
-      final bytes = await FrameService.getFrame(url, _timeOfIndex(targetK));
-      if (mounted && bytes != null && _currentFrameIndex == targetK) {
-        setState(() => _realFrameBytes = bytes);
+      final order = <int>[k];
+      if (!_hasSprite) {
+        for (var d = 1; d <= _sideCount; d++) {
+          order
+            ..add(k + d)
+            ..add(k - d);
+        }
+      }
+      for (final i in order) {
+        if (!mounted || gen != _fetchGen) return;
+        if (!_validIndex(i) || _frames.containsKey(i)) continue;
+        final bytes = await FrameService.getFrame(url, _timeOfIndex(i));
+        if (!mounted || gen != _fetchGen) return;
+        if (bytes != null) setState(() => _putFrame(i, bytes));
       }
     });
   }
@@ -163,9 +209,9 @@ class _SeekThumbnailStripState extends State<SeekThumbnailStrip> {
           child: ClipRect(
             child: Stack(
               children: [
-                // 預覽卡片：跟著進度位置水平平移
+                // 縮圖列：選取的卡片固定在中央
                 if (_hasSprite || _hasFrameUrl)
-                  _buildPreviewCard(screenW, markerX),
+                  _buildThumbnailRow(screenW, overlayH),
 
                 // 下方進度條 (留白 80，左邊預覽時間，右邊總長)
                 Positioned(
@@ -256,78 +302,124 @@ class _SeekThumbnailStripState extends State<SeekThumbnailStrip> {
     return w;
   }
 
-  /// 預覽卡片：中心對齊進度位置，碰到畫面邊緣時停在邊緣內
-  Widget _buildPreviewCard(double screenW, double markerX) {
-    final cardW = screenW * 0.24;
-    final cardH = cardW * 9 / 16;
-    const edge = 24.0;
-    final maxLeft = screenW - cardW - edge;
-    final left = maxLeft <= edge
-        ? (screenW - cardW) / 2
-        : (markerX - cardW / 2).clamp(edge, maxLeft);
-    // 卡片底部在進度條上方 24
-    const bottom = _barBottom + _barRowHeight + 24;
+  /// 縮圖列：中央卡片（較大、白框）固定在畫面中間，左右各 [_sideCount] 張相鄰格。
+  /// 進度移動時是縮圖往兩側捲動，選取框不動。
+  Widget _buildThumbnailRow(double screenW, double overlayH) {
+    final k = _indexAt(widget.previewPosition);
+    final centerFrame = _frames[k];
+    if (centerFrame != null) _lastCenter = centerFrame;
+    final centerW = screenW * 0.24;
+    final centerH = centerW * 9 / 16;
+    final sideW = screenW * 0.17;
+    final sideH = sideW * 9 / 16;
+    const spacing = 16.0;
+    // 卡片列的垂直中心：進度條上方，留空間給中央卡片
+    final rowBottom = _barBottom + _barRowHeight + 28;
+    final centerLeft = (screenW - centerW) / 2;
 
-    final vs = widget.videoshotData;
-    final frameInfo = _hasSprite
-        ? vs!.frameAtIndex(_indexAt(widget.previewPosition))
-        : null;
-
-    return Positioned(
-      left: left,
-      bottom: bottom,
-      width: cardW,
-      height: cardH,
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.white, width: 3),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.7),
-              blurRadius: 16,
-              spreadRadius: 2,
+    final cards = <Widget>[];
+    for (var d = -_sideCount; d <= _sideCount; d++) {
+      if (d == 0) continue;
+      final i = k + d;
+      if (!_validIndex(i)) continue;
+      final left = d < 0
+          ? centerLeft - d.abs() * (sideW + spacing)
+          : centerLeft + centerW + spacing + (d - 1) * (sideW + spacing);
+      if (left + sideW < 0 || left > screenW) continue;
+      cards.add(
+        Positioned(
+          left: left,
+          bottom: rowBottom + (centerH - sideH) / 2,
+          width: sideW,
+          height: sideH,
+          child: Opacity(
+            // 越遠越淡
+            opacity: d.abs() == 1 ? 0.85 : (d.abs() == 2 ? 0.6 : 0.4),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: _buildFrame(i, sideW, sideH, showSpinner: false),
             ),
-          ],
+          ),
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(5),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              const ColoredBox(color: Color(0xFF1E1E1E)),
-              // 雪碧圖底層
-              if (frameInfo != null)
-                _buildSpriteCard(
-                  frameInfo: frameInfo,
-                  cardWidth: cardW - 6,
-                  cardHeight: cardH - 6,
-                  data: vs!,
-                ),
-              // 真實抽幀畫面層 (取得後覆蓋)
-              if (_realFrameBytes != null)
-                Image.memory(
-                  _realFrameBytes!,
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  filterQuality: FilterQuality.medium,
-                ),
-              // 沒有雪碧圖、抽幀還沒回來
-              if (frameInfo == null && _realFrameBytes == null)
-                const Center(
-                  child: SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white54,
-                    ),
-                  ),
-                ),
+      );
+    }
+
+    cards.add(
+      Positioned(
+        left: centerLeft,
+        bottom: rowBottom,
+        width: centerW,
+        height: centerH,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.white, width: 3),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.7),
+                blurRadius: 16,
+                spreadRadius: 2,
+              ),
             ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: _buildFrame(
+              k,
+              centerW - 6,
+              centerH - 6,
+              showSpinner: true,
+              fallback: _hasSprite ? null : _lastCenter,
+            ),
           ),
         ),
       ),
+    );
+
+    return Positioned.fill(child: Stack(children: cards));
+  }
+
+  /// 一格的畫面：雪碧圖為底，有抽到的真實畫面時覆蓋上去
+  Widget _buildFrame(
+    int index,
+    double w,
+    double h, {
+    required bool showSpinner,
+    Uint8List? fallback,
+  }) {
+    final vs = widget.videoshotData;
+    final frameInfo = _hasSprite ? vs!.frameAtIndex(index) : null;
+    final real = _frames[index] ?? fallback;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const ColoredBox(color: Color(0xFF1E1E1E)),
+        if (frameInfo != null)
+          _buildSpriteCard(
+            frameInfo: frameInfo,
+            cardWidth: w,
+            cardHeight: h,
+            data: vs!,
+          ),
+        if (real != null)
+          Image.memory(
+            real,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
+          ),
+        if (showSpinner && frameInfo == null && real == null)
+          const Center(
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white54,
+              ),
+            ),
+          ),
+      ],
     );
   }
 
