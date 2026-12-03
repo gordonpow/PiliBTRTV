@@ -217,6 +217,7 @@ class ReportSendService {
     required String report,
     String? reportId,
     String? categoryLabel,
+    String? description,
   }) async {
     final id = reportId ?? newReportId();
     final client = http.Client();
@@ -230,6 +231,10 @@ class ReportSendService {
         'device': dev['device'] ?? '',
         'android': dev['android'] ?? '',
         'report': truncateReportBytes(report),
+        // 回報腳本據此在 GitHub 開 issue（只放描述、類型、版本與裝置型號，
+        // 診斷報告與安裝 ID 只寄信）
+        'publicIssue': true,
+        'description': description ?? '',
       });
       final uri = Uri.parse(kReportScriptUrl);
       final req = http.Request('POST', uri)

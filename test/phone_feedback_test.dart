@@ -98,7 +98,7 @@ void main() {
       String? gotLabel;
       final s = PhoneFeedbackService.forTest(
         deviceProvider: () async => 'Dev',
-        sender: ({required report, required categoryLabel}) async {
+        sender: ({required report, required categoryLabel, description}) async {
           gotReport = report;
           gotLabel = categoryLabel;
           return const ReportSendResult.ok('ABC234');
@@ -118,8 +118,9 @@ void main() {
 
     test('失敗：錯誤訊息原樣回傳，代碼保留', () async {
       final s = PhoneFeedbackService.forTest(
-        sender: ({required report, required categoryLabel}) async =>
-            const ReportSendResult.fail('回報太頻繁，請稍後再試'),
+        sender:
+            ({required report, required categoryLabel, description}) async =>
+                const ReportSendResult.fail('回報太頻繁，請稍後再試'),
       );
       final t = Uri.parse(s.start()!).queryParameters['t']!;
       final out = await s.submit(FeedbackType.issue, '壞了');

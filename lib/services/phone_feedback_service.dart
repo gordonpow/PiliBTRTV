@@ -65,6 +65,7 @@ typedef FeedbackSender =
     Future<ReportSendResult> Function({
       required String report,
       required String categoryLabel,
+      String? description,
     });
 
 /// 手機輸入回報：一次性代碼與送出流程。
@@ -213,7 +214,11 @@ class PhoneFeedbackService {
         replyTo: replyTo,
       );
       final label = replyTo != null ? '回覆 $replyTo' : type.label;
-      final result = await _sender(report: report, categoryLabel: label);
+      final result = await _sender(
+        report: report,
+        categoryLabel: label,
+        description: text,
+      );
       if (!result.ok) {
         // 限流等錯誤訊息原樣回給手機頁
         return {'ok': false, 'error': result.message};
@@ -234,6 +239,7 @@ class PhoneFeedbackService {
   static Future<ReportSendResult> _defaultSender({
     required String report,
     required String categoryLabel,
+    String? description,
   }) {
     if (!ReportSendService.enabled) {
       return Future.value(const ReportSendResult.fail('此版本未啟用回報功能'));
@@ -242,6 +248,7 @@ class PhoneFeedbackService {
       category: ReportCategory.other,
       categoryLabel: categoryLabel,
       report: report,
+      description: description,
     );
   }
 

@@ -84,3 +84,35 @@ PiliBTR（手機版）也用同一個腳本，送出時帶 `"app":"PiliBTR"`，�
 2. 「部署」>「管理部署作業」，選現有的部署作業，按鉛筆圖示編輯。
 3. 「版本」選「新版本」，按「部署」。網址不會改變。
 4. 用 `curl -L "<網址>"` 確認回應是 `{"ok":true,"service":"PiliBTR report"}`。
+
+## 六、PiliBTR 回報自動開 GitHub issue（選用）
+
+PiliBTR 新版送出回報時會帶 `publicIssue: true`，腳本會在 `gordonpow/PiliBTR` 開一個 issue。issue 只放回報編號、類型、版本、裝置型號、Android 版本與描述；日誌與安裝 ID 只寄到信箱。舊版 App 與 PiliBTRTV 的回報照舊只寄信。
+
+issue 內文含「回報 XXXXXX」，PiliBTR repo 的 `report_status_sync` workflow 會把 issue 編號寫進 `report_status.json`，回報者就能在 App「回報紀錄」看到開發者在 issue 的留言。
+
+1. 建立 GitHub token：GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token。
+   - Repository access：Only select repositories → `gordonpow/PiliBTR`
+   - Permissions → Repository permissions → **Issues：Read and write**（其他都不用）
+   - 設定到期日，到期前要重新產生並更新步驟 2 的值。
+2. Apps Script 編輯器左側「專案設定」（齒輪）→「指令碼屬性」→「新增指令碼屬性」：屬性 `GITHUB_TOKEN`，值貼上 token。**不要把 token 寫進程式碼。**
+3. 貼上新版 `apps_script.gs`、儲存。
+4. 「部署」→「管理部署作業」→ 編輯（鉛筆）→ 版本選「新版本」→ 部署。網址不變，App 不用改。
+5. 測試（`publicIssue` 必須是 true）：
+
+   ```
+   curl -L -X POST "https://script.google.com/macros/s/xxxx/exec" \
+     -H "Content-Type: text/plain;charset=utf-8" \
+     -d '{"app":"PiliBTR","id":"TEST45","installId":"curltest0000001","category":"其他","version":"test","device":"curl","android":"-","report":"hello","publicIssue":true,"description":"測試自動開 issue"}'
+   ```
+
+   Gmail 信件會多一行「GitHub issue：<網址>」，repo 會出現 `[回報 TEST45] 其他：測試自動開 issue`。測完刪除該 issue（編號以 TEST 開頭的回報不會寫入狀態檔）。沒有設定 `GITHUB_TOKEN`、token 失效或 GitHub 出錯時，信件顯示「（未建立）」，寄信不受影響。
+
+## 七、PiliBTRTV 回報自動開 GitHub issue
+
+PiliBTRTV btr.32 以上送出回報時也會帶 `publicIssue: true` 與 `description`（手機輸入的文字；電視上一鍵送出的錯誤回報沒有描述），腳本在 `gordonpow/PiliBTRTV` 開 issue，標題為 `[回報 XXXXXX] 類型：描述`。回報者用「用手機回覆」送出的 `回覆 XXXXXX`，會改成在原回報的 issue 留言（用標題搜尋；找不到才另開 issue）。
+
+1. 第六節的 fine-grained token 編輯 Repository access，加入 `gordonpow/PiliBTRTV`（Issues：Read and write）。沒有加入時信件會顯示「（未建立：GitHub HTTP 403…）」或 404。
+2. 貼上新版 `apps_script.gs`、儲存，「管理部署作業」→ 編輯 → 新版本 → 部署。
+3. 開發者在這類 issue 留言時，第一行可直接寫 `/reply` 或 `/reply resolved`，編號從標題取得（`.github/workflows/report-reply-sync.yml`）。
+4. btr.31 以前的 PiliBTRTV 不會送 `publicIssue`，回報照舊只寄信。

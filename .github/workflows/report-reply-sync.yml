@@ -18,7 +18,7 @@ jobs:
   sync:
     # 只接受 repo 擁有者的留言，避免他人假冒開發者對使用者發訊息
     if: >-
-      startsWith(github.event.comment.body, '/reply ') &&
+      startsWith(github.event.comment.body, '/reply') &&
       github.event.comment.author_association == 'OWNER'
     runs-on: ubuntu-latest
     steps:
@@ -31,6 +31,7 @@ jobs:
         env:
           # 留言內容只經由環境變數傳入，不嵌入指令，避免指令注入
           COMMENT_BODY: ${{ github.event.comment.body }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
           SUMMARY_FILE: ${{ runner.temp }}/summary.md
         run: python3 .github/scripts/report_reply_sync.py
 

@@ -68,7 +68,7 @@ void main() {
       String? gotLabel;
       final s = PhoneFeedbackService.forTest(
         fullReportBuilder: () async => 'FULL',
-        sender: ({required report, required categoryLabel}) async {
+        sender: ({required report, required categoryLabel, description}) async {
           gotReport = report;
           gotLabel = categoryLabel;
           return const ReportSendResult.ok('XYZ234');
@@ -87,8 +87,9 @@ void main() {
 
     test('類型與模式不符時拒絕', () async {
       final s = PhoneFeedbackService.forTest(
-        sender: ({required report, required categoryLabel}) async =>
-            const ReportSendResult.ok('XYZ234'),
+        sender:
+            ({required report, required categoryLabel, description}) async =>
+                const ReportSendResult.ok('XYZ234'),
       );
       s.start();
       expect((await s.submit(FeedbackType.reply, 'x'))['ok'], isFalse);
