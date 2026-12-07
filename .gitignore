@@ -54,3 +54,14 @@ __pycache__/
 # 本機截圖與使用者回報 log（不進 repo）
 /img/
 /log/
+
+# 開發工作流的暫存產物（diff、子代理提示與輸出、agy log）；需求、規格、驗證文件照常進 repo
+docs/work/**/diff.patch
+docs/work/**/diff-review.md
+docs/work/**/prompt-*.md
+docs/work/**/impl*.md
+docs/work/**/impl-done.txt
+docs/work/**/review*.md
+docs/work/**/*.agy.log
+# 宣傳影片素材（大型二進位檔）
+docs/work/promo-video/
