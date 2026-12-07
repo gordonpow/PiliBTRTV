@@ -231,6 +231,7 @@ class PlaybackPreparer {
 
     codecLoop:
     for (final tryCodec in uniqueCodecs) {
+      if (cancelled()) return const PrepareOutcome(cancelled: true);
       if (SettingsService.codecFallbackAvc &&
           tryCodec != null &&
           tryCodec != VideoCodec.avc) {
@@ -292,6 +293,8 @@ class PlaybackPreparer {
       var mpdToken = 0;
 
       for (int attempt = 1; attempt <= maxRetries; attempt++) {
+        // 播放頁已離開：不再重試，也不能覆寫 LocalServer 的 MPD（#86）
+        if (cancelled()) return const PrepareOutcome(cancelled: true);
         try {
           // setMpdContent 與建立 controller／initialize 之間不得有其他 await
           if (mpdContent != null) {
@@ -319,6 +322,7 @@ class PlaybackPreparer {
         } catch (e) {
           await controller?.dispose();
           controller = null;
+          if (cancelled()) return const PrepareOutcome(cancelled: true);
 
           if (warm) {
             // 暖機失敗：靜默，不改任何設定、不 toast

@@ -94,6 +94,18 @@ mixin PlayerActionMixin on PlayerStateMixin {
       hasHandledVideoComplete = false; // 重置播放完成標誌
     });
 
+    // 診斷：載入太久時記錄畫面狀態（使用者回報長時間黑畫面、沒有載入圈圈，#86）
+    final slowLog = Timer(const Duration(seconds: 10), () {
+      if (!mounted || !isLoading) return;
+      debugPrint(
+        '⏱ [Startup] 10 秒仍在載入 bvid=$playingBvid '
+        'controller=${videoController != null} '
+        'initialized=${videoController?.value.isInitialized ?? false} '
+        'error=${errorMessage != null} '
+        'view=${SettingsService.playerTextureView ? '相容' : '原生'}',
+      );
+    });
+
     try {
       // 只有 epId 沒有 seasonId：先以 epId 查出 seasonId 再轉向番劇模式
       if (widget.video.seasonId == 0 && widget.video.epId > 0) {
@@ -354,6 +366,8 @@ mixin PlayerActionMixin on PlayerStateMixin {
         const retryDelay = Duration(milliseconds: 1500);
 
         for (int attempt = 1; attempt <= maxRetries; attempt++) {
+          // 播放頁已離開：不再重試（#86）
+          if (!mounted) return;
           try {
             videoController = VideoPlayerController.networkUrl(
               Uri.parse(playUrl),
@@ -378,6 +392,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
             // 清理失敗的控制器
             await videoController?.dispose();
             videoController = null;
+            if (!mounted) return;
 
             // HDR／10-bit 串流解碼失敗：不寫永久設定，改以較低非 HDR 畫質重試
             if (_isDecoderError(e) && !isCurrentCodecAvc) {
@@ -535,6 +550,8 @@ mixin PlayerActionMixin on PlayerStateMixin {
           isLoading = false;
         });
       }
+    } finally {
+      slowLog.cancel();
     }
   }
 
@@ -721,6 +738,15 @@ mixin PlayerActionMixin on PlayerStateMixin {
       mark('shown');
       unawaited(controller.setVolume(1.0));
       unawaited(controller.play());
+      // 診斷（#85）：接手 2 秒後確認音量已恢復，仍是靜音就再設一次並記錄
+      Timer(const Duration(seconds: 2), () {
+        if (!mounted || !identical(videoController, controller)) return;
+        final v = controller.value.volume;
+        if (v < 0.99) {
+          debugPrint('🔊 [Audio] 接手後音量仍為 ${v.toStringAsFixed(2)}，重設為 1.0');
+          unawaited(controller.setVolume(1.0));
+        }
+      });
     }
 
     // 監聽播放狀態變化
@@ -1873,8 +1899,10 @@ mixin PlayerActionMixin on PlayerStateMixin {
     final playKey = '$playingBvid/${currentAudioKind.name}';
     if (value.isPlaying && _audioPlayLoggedKey != playKey) {
       _audioPlayLoggedKey = playKey;
+      // 音量一併記錄：回報「沒有聲音」時可看出播放器是否仍為靜音（#85）
       debugPrint(
-        '🔊 [Audio] 播放中 kind=${currentAudioKind.name} codec=${_audioCodec()}',
+        '🔊 [Audio] 播放中 kind=${currentAudioKind.name} codec=${_audioCodec()} '
+        'volume=${value.volume.toStringAsFixed(2)}',
       );
     }
     if (value.position > Duration.zero) {

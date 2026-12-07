@@ -224,6 +224,12 @@ abstract final class BtrProxy {
     } catch (e) {
       if (kDebugMode) debugPrint('BTR: serve error: $e');
       try {
+        // 還沒送出標頭時回乾淨的 502，播放器立刻得知失敗，不必等讀取逾時
+        req.response.headers.clear();
+        req.response.contentLength = 0;
+        req.response.statusCode = HttpStatus.badGateway;
+      } catch (_) {}
+      try {
         await req.response.close();
       } catch (_) {}
     }
@@ -548,37 +554,86 @@ class _BtrSource {
     _startupUrl = null;
   }
 
-  /// 開播階段單一連線取得 [range]；先試換主機的網址，連線失敗或非 2xx 時退回原始網址。
+  /// 開播請求等待回應標頭的上限。超過就換網址，不讓播放器卡在死連線上
+  /// （長時間暫停後第一次開播曾單次卡 30 秒以上，#86）。
+  static const _startupHeaderTimeout = Duration(seconds: 8);
+
+  /// 上一筆上游錯誤 log 與時間（相同訊息 10 秒內只記一次）
+  String? _lastUpstreamLog;
+  DateTime? _lastUpstreamLogAt;
+
+  /// 記錄上游錯誤（HTTP 狀態或連線錯誤），讓錯誤報告看得出 Source error 的原因（#83）
+  void _logUpstream(String message) {
+    final now = DateTime.now();
+    final at = _lastUpstreamLogAt;
+    if (message == _lastUpstreamLog &&
+        at != null &&
+        now.difference(at) < const Duration(seconds: 10)) {
+      return;
+    }
+    _lastUpstreamLog = message;
+    _lastUpstreamLogAt = now;
+    debugPrint('🎬 [BTR] $message');
+  }
+
+  static String _hostOf(String target) => Uri.tryParse(target)?.host ?? '?';
+
+  /// 以 [dio] 取得 [target]，等待回應標頭超過 [_startupHeaderTimeout] 就取消並丟出
+  /// [TimeoutException]。資料開始傳送後由 receiveTimeout 限制資料間隔。
+  static Future<Response<ResponseBody>> _getStream(
+    Dio dio,
+    String target,
+    Map<String, dynamic> headers,
+  ) async {
+    final cancel = CancelToken();
+    try {
+      return await dio
+          .get<ResponseBody>(
+            target,
+            cancelToken: cancel,
+            options: Options(
+              headers: headers,
+              responseType: ResponseType.stream,
+              // 放寬資料間隔逾時，避免慢速網路中途被切斷
+              receiveTimeout: const Duration(seconds: 30),
+              validateStatus: (_) => true,
+            ),
+          )
+          .timeout(_startupHeaderTimeout);
+    } on TimeoutException {
+      cancel.cancel('header timeout');
+      rethrow;
+    }
+  }
+
+  /// 開播階段單一連線取得 [range]；先試換主機的網址，連線失敗、逾時或非 2xx 時
+  /// 退回原始網址。
   Future<Response<ResponseBody>> _startupGet(String? range) async {
+    final headers = <String, dynamic>{..._headers, 'range': ?range};
     final swapped = _swappedUrl();
     if (swapped != null) {
       try {
-        final response = await btrDio.get<ResponseBody>(
-          swapped,
-          options: Options(
-            headers: {..._headers, 'range': ?range},
-            responseType: ResponseType.stream,
-            // 放寬資料間隔逾時，避免慢速網路中途被切斷
-            receiveTimeout: const Duration(seconds: 30),
-            validateStatus: (_) => true,
-          ),
-        );
+        final response = await _getStream(btrDio, swapped, headers);
         final code = response.statusCode ?? 0;
         if (code >= 200 && code < 300) return response;
         await response.data?.stream.drain<void>().catchError((_) {});
-      } catch (_) {
-        // 退回原始網址
+        _logUpstream('開播 ${_hostOf(swapped)} HTTP $code，改用原始網址');
+      } catch (e) {
+        _logUpstream('開播 ${_hostOf(swapped)} 失敗，改用原始網址: $e');
       }
       _demoteStartupHost(swapped);
     }
-    return http11Dio.get<ResponseBody>(
-      url,
-      options: Options(
-        headers: {..._headers, 'range': ?range},
-        responseType: ResponseType.stream,
-        validateStatus: (_) => true,
-      ),
-    );
+    try {
+      final response = await _getStream(http11Dio, url, headers);
+      final code = response.statusCode ?? 0;
+      if (code < 200 || code >= 300) {
+        _logUpstream('上游 ${_hostOf(url)} HTTP $code');
+      }
+      return response;
+    } catch (e) {
+      _logUpstream('上游 ${_hostOf(url)} 失敗: $e');
+      rethrow;
+    }
   }
 
   /// Pipes [range] from the original URL with one connection.
@@ -624,6 +679,7 @@ class _BtrSource {
       ),
     );
     if (response.statusCode != 206) {
+      _logUpstream('原始網址 ${_hostOf(url)} HTTP ${response.statusCode}');
       throw Exception('fallback status ${response.statusCode}');
     }
     await res.addStream(

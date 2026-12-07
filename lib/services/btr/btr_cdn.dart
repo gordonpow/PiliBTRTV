@@ -9,8 +9,12 @@ import 'package:dio/dio.dart';
 import 'package:dio/io.dart' show IOHttpClientAdapter;
 import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 
-/// Plain HTTP/1.1 client (default adapter, no timeouts) for passthrough.
-final Dio http11Dio = Dio();
+/// Plain HTTP/1.1 client for passthrough. Only a connect timeout: a dead
+/// connection must not hold the player for the OS TCP timeout (about 2
+/// minutes, #86). Data gaps are limited per request.
+final Dio http11Dio = Dio(
+  BaseOptions(connectTimeout: const Duration(seconds: 6)),
+);
 
 /// HTTP client for BTR requests: short connect timeout so a dead node is
 /// left quickly, and a stall timeout between data chunks.
