@@ -52,8 +52,7 @@ abstract final class BtrConfig {
   ];
 
   /// Multi-CDN parallel fetch while watching (local proxy for the player).
-  static bool get playback =>
-      SettingsService.prefs.getBool(_kPlayback) ?? true;
+  static bool get playback => SettingsService.prefs.getBool(_kPlayback) ?? true;
 
   static Future<void> setPlayback(bool value) =>
       SettingsService.prefs.setBool(_kPlayback, value);

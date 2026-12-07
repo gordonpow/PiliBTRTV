@@ -22,10 +22,7 @@ abstract final class AppRestart {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: const Color(0xFF2A2A2A),
-        title: const Text(
-          '需要重新啟動',
-          style: TextStyle(color: Colors.white),
-        ),
+        title: const Text('需要重新啟動', style: TextStyle(color: Colors.white)),
         content: const Text(
           '設定需要重新啟動 App 才會生效。',
           style: TextStyle(color: Colors.white70),
