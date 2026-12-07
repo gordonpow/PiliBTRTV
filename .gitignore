@@ -50,3 +50,7 @@ lib/config/env.dart
 /i18n/*
 !/i18n/en.json
 __pycache__/
+
+# 本機截圖與使用者回報 log（不進 repo）
+/img/
+/log/
