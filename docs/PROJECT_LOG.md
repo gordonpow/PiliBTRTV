@@ -539,3 +539,38 @@
 |---|---|
 | 請求 | 使用者已重新部署 Apps Script（token 加入 PiliBTRTV），要求 commit 並發布新版 |
 | 結果 | commit `88e7413`（#78）、`41381b2`（#79、#80）、`d882300`（#81，含先前 PiliBTR 自動開 issue 的 `docs/report-gmail/`）、`b979a42`（英文語言包補齊 73 條、`update_service` 段落標題加入排除清單，未翻譯 0）、`56e38bf`（版本 `1.2.2-btr.32+36`）、發布說明 `docs/work/release-btr.32/release-notes-btr.32.md`。排除只有排版差異的 `btr_config.dart`、`app_restart.dart`、`img/` 與 17 個被 `dart format` 改到的檔案。`flutter analyze` 無問題、345 項測試通過；versionCode 2036／1036，`libapp.so` 內含 `v1.2.2-btr.32`，arm64-v8a 39.6MB、armeabi-v7a 33.1MB。簽章 `17fcf8ed…`。已 push（`cf3762f`），GitHub Release v1.2.2-btr.32 已發布，F-Droid workflow 成功；#78–#81 已關閉並留版本。功能面未經實機驗證 |
+
+### 2026-12-07：分析 btr.32 的 5 份使用者回報（#82–#86）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 提供 5 份回報檔（36TDJ3、36RGS7、VNXHWK、GMJZJ8、A84SBH） |
+| 結果 | 逐份分析 log 並開 issue：#82 36RGS7 MOKA 4KTV 開播 4 秒後 `libflutter.so` SIGSEGV（第一份有原生堆疊，主執行緒 Looper 回呼，platformView＋AV1＋Realtek；已在 #73 留言連結）；#83 36TDJ3 BV1Rek6z8EGs 所有畫質／編碼都 `Source error`；#84 VNXHWK 換 P 後快轉預覽全黑，原因是雪碧圖主機 `bimp.hdslb.com` 連線逾時約 130 秒、無備援主機、錯誤未攔截；#85 GMJZJ8 沒有聲音，log 無音訊錯誤，需使用者補充；#86 A84SBH 暫停約 23 分鐘後開新影片初始化卡 35 秒才 `Source error`、畫面全黑無載入圈圈，離開後舊頁面重試仍在背景進行。發現：這 5 份 btr.32 回報都沒有自動開 issue（#81 的 Apps Script 同步可能仍未生效）。尚未修改程式碼 |
+
+### 2026-12-07：修正 btr.32 回報的問題（#82–#86，未 commit）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 全部都修改 |
+| 結果 | #84 `videoshot_api.dart` 新增 `SpriteFileService`：連線 5 秒、回應標頭 8 秒、資料間隔 10 秒上限，`bimp.hdslb.com` 失敗改用 `boss.hdslb.com`（實測同路徑同尺寸，0.8 秒 vs 15 秒），連不上的主機 10 分鐘內排後面；預載與 precache 錯誤改為 log；`seek_thumbnail_strip.dart` 載入中在該格顯示圈圈、失敗顯示圖示（原本佔位因負位移畫在卡片外）。#86 `playback_preparer.dart` 與 PGC 路徑在每次重試前後檢查取消，離開後不再重試、不覆寫 MPD；`btr_proxy.dart` 開播請求等回應標頭 8 秒逾時就換網址，`http11Dio` 加 6 秒連線逾時，失敗回乾淨的 502；載入超過 10 秒記錄狀態 log。#83 上游非 2xx／連線失敗寫入 log（`🎬 [BTR]`，同訊息 10 秒一次）。#85 「播放中」log 加音量，接手暖機播放器 2 秒後音量仍 < 1 就記錄並重設；於 #85 `/reply GMJZJ8 need_info` 請使用者補充（Action ✅）。#82 用 engine `89c39edf` symbols 解析：崩在 `AndroidExternalViewEmbedder::CreateSurfaceIfNeeded`（platformView overlay surface 為 null）；原生模式播放頁開啟時記標記，下次啟動（`main()` 先取出標記）若上次是原生崩潰且頂層在 `libflutter.so`（或 Android 12 以下沒有堆疊），自動改相容模式並 toast。新增 `test/report_fixes_1207_test.dart`。Sonnet 審查 12 條：採用 6 條（舊 Android 無 trace、標記提早取出、逾時後排掉晚到回應、只對連線失敗降級主機、乾淨 502、unawaited），第 9 條不成立（`disposePlayer` 會清 `videoController`）。`flutter analyze` 無問題、354 項測試通過、語言包未翻譯 0。x64 release 已裝到 TV 模擬器，功能尚未驗證 |
+
+### 2026-12-07：回報仍未自動開 GitHub issue
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 回報還是不會同步到 GitHub issue |
+| 結果 | 查證：App btr.32 一律送 `publicIssue: true`；用 curl 送測試回報 ZTEST7，腳本有處理（重送回 `dup`）但沒有開 issue；PiliBTR、PiliBTRTV 兩個 repo 都從未自動開過 issue，問題在 Apps Script 端（部署未更新、缺 `UrlFetchApp` 授權或 token 權限），確切原因在回報信的「GitHub issue：（未建立：…）」。修改：`apps_script.gs` 加 `SCRIPT_VERSION = 3`（`doGet` 回傳 version）、`doPost` 回應帶 `issue`（網址或原因）、新增 `testGithub()` 在編輯器檢查 token 與授權；App `parseScriptResponse` 記錄 `issue`；README 加第八節排查步驟，curl 範例移除 `-X POST`（轉址後回 411）。需要使用者重新部署腳本 |
+
+### 2026-12-07：回報自動開 issue 驗證成功
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 使用者部署腳本 v3 並設定 `GITHUB_TOKEN` 後，要求測試電視版與手機版是否同步到 GitHub |
+| 結果 | 原因確認為指令碼屬性缺 `GITHUB_TOKEN`。設定後測試：PiliBTRTV 開 issue 成功、PiliBTR（`app: PiliBTR`）開 issue 成功、「回覆 XXXXXX」在原 issue 留言成功、中文標題正常。限制：原 issue 剛建立約 1 分鐘內就回覆時，GitHub 搜尋索引尚未更新，會另開 issue。測試 issue（PiliBTRTV #87–#89、PiliBTR #137）已刪除 |
+
+### 2026-12-07：發布 v1.2.2-btr.33
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 幫我發布 |
+| 結果 | commit `60508a5`（#84）、`2cdff3a`（#86、#83／#85 診斷）、`8f060fd`（#82）、`5eeed43`（回報腳本 v3）、版本 `1.2.2-btr.33+37`、發布說明 `docs/work/release-btr.33/release-notes-btr.33.md`。排除只有排版差異的 `btr_config.dart`、`app_restart.dart` 與 `img/`。`flutter analyze` 無問題、354 項測試通過；versionCode 2037／1037，`libapp.so` 內含 `v1.2.2-btr.33`，arm64-v8a 39.6MB、armeabi-v7a 33.1MB，簽章 `17fcf8ed…`。功能面未經實機驗證 |
