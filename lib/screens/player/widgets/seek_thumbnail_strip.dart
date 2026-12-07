@@ -423,6 +423,33 @@ class _SeekThumbnailStripState extends State<SeekThumbnailStrip> {
     );
   }
 
+  /// 雪碧圖尚未載入時的佔位：大小同整張雪碧圖，[child] 置中於目前這一格
+  static Widget _spriteOverlay({
+    required double spriteWidth,
+    required double spriteHeight,
+    required double offsetX,
+    required double offsetY,
+    required double cardWidth,
+    required double cardHeight,
+    required Widget child,
+  }) {
+    return SizedBox(
+      width: spriteWidth,
+      height: spriteHeight,
+      child: Stack(
+        children: [
+          Positioned(
+            left: offsetX,
+            top: offsetY,
+            width: cardWidth,
+            height: cardHeight,
+            child: Center(child: child),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSpriteCard({
     required FrameInfo frameInfo,
     required double cardWidth,
@@ -458,15 +485,31 @@ class _SeekThumbnailStripState extends State<SeekThumbnailStrip> {
                   'User-Agent':
                       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
                 },
-                placeholder: (context, url) => Container(
-                  width: cardWidth,
-                  height: cardHeight,
-                  color: const Color(0xFF1E1E1E),
+                // 雪碧圖下載中／失敗：圖示要畫在這一格的位置（外層有負位移），
+                // 避免看起來像黑畫面（#84）
+                placeholder: (context, url) => _spriteOverlay(
+                  spriteWidth: spriteWidth,
+                  spriteHeight: spriteHeight,
+                  offsetX: offsetX,
+                  offsetY: offsetY,
+                  cardWidth: cardWidth,
+                  cardHeight: cardHeight,
+                  child: const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white38,
+                    ),
+                  ),
                 ),
-                errorWidget: (context, url, error) => Container(
-                  width: cardWidth,
-                  height: cardHeight,
-                  color: const Color(0xFF1E1E1E),
+                errorWidget: (context, url, error) => _spriteOverlay(
+                  spriteWidth: spriteWidth,
+                  spriteHeight: spriteHeight,
+                  offsetX: offsetX,
+                  offsetY: offsetY,
+                  cardWidth: cardWidth,
+                  cardHeight: cardHeight,
                   child: const Icon(
                     Icons.image_not_supported,
                     color: Colors.white38,
