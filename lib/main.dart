@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:bili_tv_app/widgets/zh_material.dart';
 import 'package:flutter/services.dart';
 import 'screens/splash_screen.dart'; // 引入 Splash Screen
+import 'services/crash_report_service.dart';
 import 'package:bili_tv_app/core/plugin/plugin_manager.dart';
 import 'package:bili_tv_app/plugins/sponsor_block_plugin.dart';
 import 'package:bili_tv_app/plugins/ad_filter_plugin.dart';
@@ -37,6 +38,8 @@ Future<void> _main() async {
 
   // 語言設定需要 SharedPreferences，先初始化再載入繁簡轉換表
   await SettingsService.init();
+  // 在任何播放頁開啟前取出上次的原生模式播放標記（#82）
+  CrashReportService.captureNativeViewMark();
   await DeviceProfile.init();
   // 清掉上次殘留的直播時移暫存（不等待）
   unawaited(LiveTimeshiftSession.cleanupStale());

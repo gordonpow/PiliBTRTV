@@ -54,6 +54,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     super.initState();
     debugPrint('⏱ [E2E] open ${widget.video.bvid}');
     PlayerScreen.activeCount++;
+    if (!SettingsService.playerTextureView) {
+      SettingsService.markNativeViewActive();
+    }
     ContentTranslator.instance.changes.addListener(onTranslatorChanged);
     // 第一個 await 之前同步接手暖機播放器；沒有就釋放卡片預覽的解碼器。
     // 兩種畫面模式都接手暖機播放器；原生模式遇到 4K／HDR／杜比或直式影片
@@ -90,6 +93,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   @override
   void dispose() {
     PlayerScreen.activeCount--;
+    if (PlayerScreen.activeCount <= 0) SettingsService.clearNativeViewActive();
     ContentTranslator.instance.changes.removeListener(onTranslatorChanged);
     subtitleGen++; // 作廢進行中的字幕載入／翻譯
     // 接手了但還沒用到的暖機播放器要釋放

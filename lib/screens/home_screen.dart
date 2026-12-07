@@ -133,6 +133,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _handleCrash() async {
     final crash = await CrashReportService.lastCrash();
+    // 原生畫面模式播放中引擎崩潰：改用相容模式，避免一再閃退（#82）
+    if (await CrashReportService.applyNativeViewFallback(crash)) {
+      SettingsService.toast(
+        null,
+        '上次播放時 App 異常結束，已將「播放畫面模式」改為「相容」，可在播放設定改回',
+      );
+    }
     if (crash == null || !mounted) return;
     final ts = crash['timestamp'];
     try {

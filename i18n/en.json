@@ -36,6 +36,7 @@
   "・上次閃退的原因與堆疊": "・Cause and stack of the last crash",
   "・匿名安裝 ID（用來限制回報次數，不含帳號資訊）": "・Anonymous install ID (limits report count, no account info)",
   "上次 App 異常結束，是否回報錯誤？": "The app exited abnormally last time. Send an error report?",
+  "上次播放時 App 異常結束，已將「播放畫面模式」改為「相容」，可在播放設定改回": "The app closed unexpectedly during playback. Playback view mode was switched to Compatible; you can change it back in Playback settings",
   "下載並安裝": "Download and install",
   "下載中…（約 30MB，按返回鍵取消）": "Downloading... (~30MB, press Back to cancel)",
   "下載更新失敗": "Update download failed",

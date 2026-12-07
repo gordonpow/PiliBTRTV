@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -602,6 +603,26 @@ class SettingsService {
   static Future<void> setPlayerTextureView(bool value) async {
     await init();
     await _prefs!.setBool(_playerTextureViewKey, value);
+  }
+
+  // 原生模式播放頁開啟的時間（毫秒）；播放頁全部關閉時清除。
+  // 下次啟動時仍在，代表 App 在原生模式播放中結束（崩潰或被終止），見 #82。
+  static const String _nativeViewActiveAtKey = 'native_view_active_at';
+
+  static int? get nativeViewActiveAt => _prefs?.getInt(_nativeViewActiveAtKey);
+
+  static void markNativeViewActive() {
+    // SharedPreferences 先更新記憶體再非同步寫入
+    unawaited(
+      _prefs?.setInt(
+        _nativeViewActiveAtKey,
+        DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+  }
+
+  static void clearNativeViewActive() {
+    unawaited(_prefs?.remove(_nativeViewActiveAtKey));
   }
 
   // 繪圖引擎（false=Impeller，true=Skia）。原生端 MainActivity 在啟動時讀取

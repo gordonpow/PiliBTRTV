@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 import 'package:bili_tv_app/services/log_service.dart';
+import 'package:bili_tv_app/services/settings_service.dart';
 
 /// 閃退回報服務：透過 MethodChannel 取得上次崩潰紀錄並去識別化
 class CrashReportService {
@@ -18,6 +20,52 @@ class CrashReportService {
     } catch (_) {
       return null;
     }
+  }
+
+  /// 上次是否在原生畫面模式播放中，因 Flutter 引擎（libflutter.so）原生崩潰而結束。
+  ///
+  /// 原生模式（platformView）在部分 32 位元電視上，引擎建立疊加圖層時會
+  /// null pointer 崩潰（`AndroidExternalViewEmbedder::CreateSurfaceIfNeeded`，#82）。
+  /// [nativeViewActiveAt] 是播放頁開啟時記下的時間，崩潰時間要在它之後。
+  static bool isNativeViewCrash(
+    Map<String, dynamic>? crash,
+    int? nativeViewActiveAt,
+  ) {
+    if (crash == null || nativeViewActiveAt == null) return false;
+    if (crash['reason']?.toString() != 'native') return false;
+    final ts = crash['timestamp'];
+    if (ts is! num || ts.toInt() < nativeViewActiveAt) return false;
+    final trace = crash['trace']?.toString() ?? '';
+    // Android 12 以下沒有 tombstone 堆疊：只能依「原生模式播放中原生崩潰」判斷
+    if (trace.trim().isEmpty) return true;
+    final top = trace
+        .split('\n')
+        .map((l) => l.trim())
+        .firstWhere((l) => l.startsWith('#00'), orElse: () => '');
+    return top.contains('libflutter.so');
+  }
+
+  /// 上次執行留下的原生模式播放標記（[captureNativeViewMark] 取出）
+  static int? _previousNativeViewMark;
+
+  /// App 啟動、任何播放頁開啟前呼叫：取出並清除上次的播放中標記，
+  /// 避免這次的播放頁覆寫或清掉它。
+  static void captureNativeViewMark() {
+    _previousNativeViewMark = SettingsService.nativeViewActiveAt;
+    SettingsService.clearNativeViewActive();
+  }
+
+  /// 上次在原生模式播放中因引擎崩潰結束時，改用相容模式並回傳 true。
+  static Future<bool> applyNativeViewFallback(
+    Map<String, dynamic>? crash,
+  ) async {
+    final activeAt = _previousNativeViewMark;
+    _previousNativeViewMark = null;
+    if (SettingsService.playerTextureView) return false;
+    if (!isNativeViewCrash(crash, activeAt)) return false;
+    await SettingsService.setPlayerTextureView(true);
+    debugPrint('🛡 [Crash] 原生模式播放中引擎崩潰，已改用相容畫面模式');
+    return true;
   }
 
   /// 確認已處理此時間戳記的閃退。
