@@ -574,3 +574,10 @@
 |---|---|
 | 請求 | 幫我發布 |
 | 結果 | commit `60508a5`（#84）、`2cdff3a`（#86、#83／#85 診斷）、`8f060fd`（#82）、`5eeed43`（回報腳本 v3）、版本 `1.2.2-btr.33+37`、發布說明 `docs/work/release-btr.33/release-notes-btr.33.md`。排除只有排版差異的 `btr_config.dart`、`app_restart.dart` 與 `img/`。`flutter analyze` 無問題、354 項測試通過；versionCode 2037／1037，`libapp.so` 內含 `v1.2.2-btr.33`，arm64-v8a 39.6MB、armeabi-v7a 33.1MB，簽章 `17fcf8ed…`。已 push，GitHub Release v1.2.2-btr.33 已發布，F-Droid workflow 成功且 `index-v1.json` 含 btr.33。#84、#86 由 commit 關閉；以 `/reply` 回覆 VNXHWK、A84SBH（resolved）、36RGS7（in_progress），均同步成功；#82、#83、#85 保持開啟並留版本。功能面未經實機驗證 |
+
+### 2026-12-07：清理工作目錄
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 全部處理（未 commit 的排版差異、img/ 與其他未追蹤檔案） |
+| 結果 | `0d086c0` 移除誤 commit 的 `img/沒反應.jpg`，`.gitignore` 排除 `/img/`、`/log/`；`e492e72` `btr_config.dart`、`app_restart.dart` 排版；`d8f72d1` `.gitignore` 排除 `docs/work` 的 diff.patch、子代理提示與輸出、agy log、宣傳影片素材，補上 `feedback-1111/spec-review.md`。工作目錄已乾淨，皆已 push |
