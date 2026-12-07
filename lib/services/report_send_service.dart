@@ -182,6 +182,9 @@ ReportSendResult parseScriptResponse(
   }
   if (json is! Map) return const ReportSendResult.fail('送出失敗（腳本未公開）');
   if (json['ok'] == true) {
+    // 腳本 v3 起回傳 GitHub issue 結果（網址或未建立原因），記錄供診斷
+    final issue = json['issue'];
+    if (issue is String && issue.isNotEmpty) debugPrint('回報：GitHub issue $issue');
     final id = json['id'];
     return ReportSendResult.ok(id is String && id.isNotEmpty ? id : fallbackId);
   }

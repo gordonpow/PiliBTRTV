@@ -20,6 +20,8 @@ const ISSUE_LABELS = {
   '無法播放': 'bug', '問題（手機輸入）': 'bug', '建議': 'enhancement'
 };
 const MAX_DESCRIPTION_CHARS = 2000;
+// 每次修改腳本就加一，部署後用瀏覽器開網址確認 version 已更新
+const SCRIPT_VERSION = 3;
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
@@ -79,7 +81,8 @@ function doPost(e) {
     cache.put(installKey, String(n + 1), 3600);
     cache.put(globalKey, String(g + 1), 3600);
     cache.put('id_' + id, '1', 21600);
-    return out({ ok: true, id: id });
+    // issue 結果一併回傳，方便用 curl 或 App log 診斷（不含 token）
+    return out({ ok: true, id: id, issue: issue.url || ('未建立：' + issue.reason) });
   } catch (err) {
     return out({ ok: false, error: 'server' });
   } finally {
@@ -196,9 +199,39 @@ function commentIssue(repo, num, id, d, token) {
   return { url: String(JSON.parse(res.getContentText()).html_url || ''), reason: '' };
 }
 
-// 瀏覽器直接開網址時的簡單回應（檢查部署是否公開）
+// 瀏覽器直接開網址時的簡單回應（檢查部署是否公開）。
+// version 用來確認「網頁應用程式」部署的是最新版程式碼。
 function doGet() {
-  return out({ ok: true, service: 'PiliBTR report' });
+  return out({ ok: true, service: 'PiliBTR report', version: SCRIPT_VERSION });
+}
+
+// 在 Apps Script 編輯器選這個函式按「執行」：檢查 GITHUB_TOKEN 能否在兩個 repo 開 issue。
+// 第一次執行會要求「連線至外部服務」授權（UrlFetchApp），授權後部署的網頁應用程式才能呼叫 GitHub。
+// 結果看「執行記錄」。不會真的開 issue。
+function testGithub() {
+  const token = PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN');
+  if (!token) {
+    Logger.log('❌ 指令碼屬性沒有 GITHUB_TOKEN（專案設定 → 指令碼屬性）');
+    return;
+  }
+  Object.keys(GITHUB_REPOS).forEach(function (app) {
+    const repo = GITHUB_REPOS[app];
+    const res = UrlFetchApp.fetch('https://api.github.com/repos/' + repo,
+      { headers: githubHeaders(token), muteHttpExceptions: true });
+    const code = res.getResponseCode();
+    if (code !== 200) {
+      Logger.log('❌ ' + repo + '：HTTP ' + code + '（token 沒有這個 repo 的權限，或 token 已過期）');
+      return;
+    }
+    const perms = JSON.parse(res.getContentText()).permissions || {};
+    // fine-grained token 不回 permissions 時，以 issues API 試讀確認
+    const issues = UrlFetchApp.fetch('https://api.github.com/repos/' + repo + '/issues?per_page=1',
+      { headers: githubHeaders(token), muteHttpExceptions: true });
+    Logger.log((issues.getResponseCode() === 200 ? '✅ ' : '❌ ') + repo +
+      '：repo 可讀，issues API HTTP ' + issues.getResponseCode() +
+      (perms.push === undefined ? '' : '，push=' + perms.push) +
+      '（開 issue 需要 Issues: Read and write）');
+  });
 }
 
 function s(v) {

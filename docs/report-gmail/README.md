@@ -50,9 +50,9 @@ curl -L "https://script.google.com/macros/s/xxxx/exec"
 送一封測試報告（編號必須是 6 碼大寫英數字；`-L` 會跟隨 Google 的 302 轉址）：
 
 ```
-curl -L -X POST "https://script.google.com/macros/s/xxxx/exec" \
+curl -L "https://script.google.com/macros/s/xxxx/exec" \
   -H "Content-Type: text/plain;charset=utf-8" \
-  -d '{"id":"TEST23","installId":"curltest0000001","category":"其他","version":"test","device":"curl","android":"-","report":"hello"}'
+  --data-binary '{"id":"TEST23","installId":"curltest0000001","category":"其他","version":"test","device":"curl","android":"-","report":"hello"}'
 ```
 
 回 `{"ok":true,"id":"TEST23"}` 且 Gmail 收到信就成功。同一編號再送一次會回 `"dup":true`，不會重寄。
@@ -101,9 +101,9 @@ issue 內文含「回報 XXXXXX」，PiliBTR repo 的 `report_status_sync` workf
 5. 測試（`publicIssue` 必須是 true）：
 
    ```
-   curl -L -X POST "https://script.google.com/macros/s/xxxx/exec" \
+   curl -L "https://script.google.com/macros/s/xxxx/exec" \
      -H "Content-Type: text/plain;charset=utf-8" \
-     -d '{"app":"PiliBTR","id":"TEST45","installId":"curltest0000001","category":"其他","version":"test","device":"curl","android":"-","report":"hello","publicIssue":true,"description":"測試自動開 issue"}'
+     --data-binary '{"app":"PiliBTR","id":"TEST45","installId":"curltest0000001","category":"其他","version":"test","device":"curl","android":"-","report":"hello","publicIssue":true,"description":"測試自動開 issue"}'
    ```
 
    Gmail 信件會多一行「GitHub issue：<網址>」，repo 會出現 `[回報 TEST45] 其他：測試自動開 issue`。測完刪除該 issue（編號以 TEST 開頭的回報不會寫入狀態檔）。沒有設定 `GITHUB_TOKEN`、token 失效或 GitHub 出錯時，信件顯示「（未建立）」，寄信不受影響。
@@ -116,3 +116,19 @@ PiliBTRTV btr.32 以上送出回報時也會帶 `publicIssue: true` 與 `descrip
 2. 貼上新版 `apps_script.gs`、儲存，「管理部署作業」→ 編輯 → 新版本 → 部署。
 3. 開發者在這類 issue 留言時，第一行可直接寫 `/reply` 或 `/reply resolved`，編號從標題取得（`.github/workflows/report-reply-sync.yml`）。
 4. btr.31 以前的 PiliBTRTV 不會送 `publicIssue`，回報照舊只寄信。
+
+## 八、issue 沒有自動建立時
+
+1. 用瀏覽器開腳本網址。回應有 `"version":3` 才是最新版；沒有 `version` 代表部署的還是舊程式碼，請依第六節「管理部署作業 → 編輯 → 版本選新版本 → 部署」（只按儲存不會更新網址上的版本）。
+2. 在 Apps Script 編輯器上方的函式選單選 `testGithub`，按「執行」。
+   - 第一次會要求授權「連線至外部服務」，請允許。舊部署只授權過寄信時，`UrlFetchApp` 會失敗，所以 issue 一直開不起來。授權後要再部署一次新版本。
+   - 「執行記錄」每個 repo 都要是 ✅。❌ HTTP 404／403：token 的 Repository access 沒有該 repo，或沒有 Issues：Read and write。❌ 沒有 GITHUB_TOKEN：補上指令碼屬性。
+3. 用 curl 測試（不要加 `-X POST`，否則 Google 轉址後會回 411）：
+
+   ```
+   curl -L "https://script.google.com/macros/s/xxxx/exec" \
+     -H "Content-Type: text/plain;charset=utf-8" \
+     --data-binary '{"id":"TEST46","installId":"curltest0000001","category":"其他","version":"test","device":"curl","android":"-","report":"hello","publicIssue":true,"description":"測試自動開 issue"}'
+   ```
+
+   回應的 `issue` 欄位是 issue 網址就成功；否則是未建立的原因。測完刪除該 issue。
