@@ -39,7 +39,7 @@ textarea{display:block;width:100%;min-height:160px;padding:11px 12px;font-size:1
 <div class="wrap" id="wrap" data-reply="__REPLY_TO__">
   <h1 id="title">回報問題／建議</h1>
   <div class="card">
-    <p class="hint" id="hint">請確認手機與電視連接同一個 Wi-Fi。「問題」會一併附上診斷報告；「建議」只附上文字、App 版本與裝置型號。<br>你輸入的文字會公開在 GitHub issue（診斷報告不會公開），請勿填寫個人資料。</p>
+    <p class="hint" id="hint">請確認手機與電視連接同一個 Wi-Fi。「問題」會一併附上診斷報告；「建議」只附上文字、App 版本與裝置型號。<br>你輸入的文字會公開在 GitHub issue，診斷報告會遮蔽影片編號等資料後一併公開，請勿填寫個人資料。</p>
     <div class="types" id="types">
       <label><input type="radio" name="type" value="issue" checked>問題</label>
       <label><input type="radio" name="type" value="suggestion">建議</label>
@@ -65,7 +65,7 @@ textarea{display:block;width:100%;min-height:160px;padding:11px 12px;font-size:1
     document.title = '回覆開發者';
     document.getElementById('title').textContent = '回覆開發者（回報 ' + replyTo + '）';
     document.getElementById('hint').textContent =
-      '請依電視上開發者的說明回覆。你的回覆會連同目前的診斷報告寄給開發者，文字會公開在 GitHub issue（診斷報告不會公開），請勿填寫個人資料。';
+      '請依電視上開發者的說明回覆。你的回覆會連同目前的診斷報告寄給開發者，文字會公開在 GitHub issue，診斷報告會遮蔽影片編號等資料後一併公開，請勿填寫個人資料。';
     document.getElementById('types').style.display = 'none';
     text.placeholder = '請輸入你的回覆（最多 2000 字）';
   }

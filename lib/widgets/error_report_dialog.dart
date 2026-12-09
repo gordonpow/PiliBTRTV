@@ -22,9 +22,11 @@ Future<void> showErrorReportDialog(
 }
 
 /// 產生報告並寄給開發者；成功時寫入回報紀錄。閃退自動回報與對話框共用。
+/// [publicLog]：是否讓回報腳本把遮蔽後的日誌公開到 GitHub issue（自動回報為 false）。
 Future<ReportSendResult> sendErrorReport({
   required ReportCategory category,
   String? crashSection,
+  bool publicLog = true,
 }) async {
   String text;
   try {
@@ -36,7 +38,11 @@ Future<ReportSendResult> sendErrorReport({
         '裝置: ${dev['device']}\n'
         'Android: ${dev['android']}';
   }
-  final result = await ReportSendService.send(category: category, report: text);
+  final result = await ReportSendService.send(
+    category: category,
+    report: text,
+    publicLog: publicLog,
+  );
   if (result.ok) {
     await ReportHistory.add(id: result.id, category: category);
   }
@@ -362,7 +368,11 @@ class _ErrorReportDialogState extends State<_ErrorReportDialog> {
             const Text('・App 最近的執行紀錄（log），用來找出哪裡出錯', style: body),
             const Text('・匿名安裝 ID（用來限制回報次數，不含帳號資訊）', style: body),
             const SizedBox(height: 8),
-            const Text('不包含：帳號、UID、Cookie、登入憑證、觀看與搜尋紀錄、IP 位址。', style: body),
+            const Text('不包含：帳號、UID、Cookie、登入憑證、搜尋紀錄、IP 位址。', style: body),
+            const Text(
+              '報告會公開在 GitHub issue：只保留診斷用的紀錄，並遮蔽影片編號、UID 與安裝 ID。',
+              style: body,
+            ),
           ],
         );
         actions = [_btn('用手機輸入', _startPhoneInput), _btn('改用手機查看', _share)];
@@ -394,7 +404,11 @@ class _ErrorReportDialogState extends State<_ErrorReportDialog> {
             const Text('・App 最近的執行紀錄（log），用來找出哪裡出錯', style: body),
             const Text('・匿名安裝 ID（用來限制回報次數，不含帳號資訊）', style: body),
             const SizedBox(height: 8),
-            const Text('不包含：帳號、UID、Cookie、登入憑證、觀看與搜尋紀錄、IP 位址。', style: body),
+            const Text('不包含：帳號、UID、Cookie、登入憑證、搜尋紀錄、IP 位址。', style: body),
+            const Text(
+              '報告會公開在 GitHub issue：只保留診斷用的紀錄，並遮蔽影片編號、UID 與安裝 ID。',
+              style: body,
+            ),
           ],
         );
         actions = [
@@ -465,7 +479,7 @@ class _ErrorReportDialogState extends State<_ErrorReportDialog> {
             const Text('・BTR 與畫質等設定摘要、是否已登入', style: body),
             const Text('・App 最近的執行紀錄（log），用來找出哪裡出錯', style: body),
             const SizedBox(height: 8),
-            const Text('不包含：帳號、UID、Cookie、登入憑證、觀看與搜尋紀錄、IP 位址。', style: body),
+            const Text('不包含：帳號、UID、Cookie、登入憑證、搜尋紀錄、IP 位址。', style: body),
           ],
         );
         actions = [

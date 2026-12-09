@@ -6,6 +6,10 @@
 // （App 已告知使用者描述會公開），這時另外在該 App 的 GitHub repo 開一個 issue
 // （需要指令碼屬性 GITHUB_TOKEN）。issue 只放回報編號、類型、版本、裝置與描述；
 // 日誌與安裝 ID 只寄到信箱。PiliBTRTV 的「回覆 XXXXXX」改成在原回報的 issue 留言。
+//
+// PiliBTRTV btr.34 以上另外送 publicLog: true（App 已告知診斷報告會遮蔽後公開）：
+// issue 內文（或回覆留言）附上公開版日誌，見 publicLogBlock。「最近 log」只保留白名單
+// 標籤的行，再遮蔽影片編號、cid、MID、直播間、長數字、網址參數與安裝 ID；完整日誌仍只寄信。
 
 // 收件信箱；留空則寄給部署者自己（Session.getEffectiveUser）
 const TO = '';
@@ -21,7 +25,23 @@ const ISSUE_LABELS = {
 };
 const MAX_DESCRIPTION_CHARS = 2000;
 // 每次修改腳本就加一，部署後用瀏覽器開網址確認 version 已更新
-const SCRIPT_VERSION = 3;
+const SCRIPT_VERSION = 4;
+// 公開版日誌上限（GitHub issue 內文上限 65536 字元，要留空間給描述）
+const MAX_PUBLIC_LOG_CHARS = 45000;
+// 各段上限（字元）：上限內保留最新的行
+const PUBLIC_LOG_BUDGET = { '上次閃退': 8000, '播放效能': 12000, '最近 log': 20000 };
+// 只公開這些段落（App 的 ErrorReportService.buildReport、CrashReportService.format）；
+// 之後新增的段落預設不公開
+const PUBLIC_SECTIONS = ['上次閃退', 'App', '設定摘要', '播放效能', '最近 log'];
+// App 截斷過長報告時插入的標記（report_send_service.dart 的 kReportTruncMarker）
+const TRUNC_MARKER = '…（中略）…';
+// 「最近 log」只公開這些標籤的行；其他行（例如廣告過濾印出的標題、UP 主名稱）一律不公開
+const PUBLIC_LOG_TAGS = [
+  'Perf', 'Jank', 'Startup', 'Stream', 'Audio', 'AudioSupport', 'BTR', 'Prefetch',
+  'PreResolve', 'Warm', 'Resume', 'Init', 'Cache', 'Codec', 'CodecFallback',
+  'StallReload', 'FrameService', 'Memory', 'SmartQuality', 'Sprite', 'E2E', 'API',
+  'Heartbeat', 'LiveTimeshift', 'Crash'
+];
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
@@ -127,9 +147,13 @@ function createIssue(d, id, app) {
       '### 描述',
       '',
       desc ? '~~~~text\n' + fenced + '\n~~~~' : '（未填寫）',
+      publicLogBlock(d),
       '',
       '---',
-      '此 issue 由 App 內回報自動建立，完整日誌只寄給開發者。' +
+      '此 issue 由 App 內回報自動建立，' +
+        (d.publicLog === true
+          ? '日誌已遮蔽影片編號等資料，完整日誌只寄給開發者。'
+          : '完整日誌只寄給開發者。') +
         (app === 'PiliBTRTV'
           ? '開發者以 /reply 開頭的留言，回報者可以在 App 內看到。'
           : '開發者在這裡的留言，回報者可以在 App「回報紀錄」看到。')
@@ -151,6 +175,100 @@ function createIssue(d, id, app) {
   } catch (err) {
     return { url: '', reason: '例外 ' + String(err).slice(0, 200) };
   }
+}
+
+// 公開版日誌（折疊區塊）；App 沒送 publicLog: true 或沒有日誌時回傳空字串。
+function publicLogBlock(d) {
+  if (d.publicLog !== true) return '';
+  const log = publicLog(String(d.report || ''), s(d.installId));
+  if (!log) return '';
+  return [
+    '',
+    '<details>',
+    '<summary>診斷日誌（已遮蔽影片編號等資料）</summary>',
+    '',
+    '~~~~text',
+    log.replace(/~{4,}/g, '~~~'),
+    '~~~~',
+    '',
+    '</details>'
+  ].join('\n');
+}
+
+// 依段落過濾並遮蔽日誌。開頭的「使用者描述」已在 issue 中，不重複；
+// 「最近 log」只留白名單標籤的行。各段超過 PUBLIC_LOG_BUDGET 時省略最舊的行。
+function publicLog(report, installId) {
+  const sections = [];
+  let cur = { name: '', lines: [] };
+  report.split(/\r?\n/).forEach(function (line) {
+    const m = /^== (.+) ==$/.exec(line.trim());
+    if (m) {
+      sections.push(cur);
+      cur = { name: m[1], lines: [line] };
+    } else if (line.indexOf(TRUNC_MARKER) >= 0) {
+      // App 截斷報告時中間以標記取代，之後的行可能是「最近 log」：一律當 log 過濾
+      sections.push(cur);
+      cur = { name: '最近 log', lines: [line.trim()] };
+    } else {
+      cur.lines.push(line);
+    }
+  });
+  sections.push(cur);
+  // 標籤要在行首（時間、可選的 emoji 之後），避免內文含 [API] 等字樣的行被放行
+  const tagRe = new RegExp('^\\S+\\s+(?:\\S+\\s+)?\\[(' + PUBLIC_LOG_TAGS.join('|') + ')\\]');
+  sections.forEach(function (sec) {
+    // 段落白名單：開頭的「使用者描述」與未知段落都不公開
+    if (PUBLIC_SECTIONS.indexOf(sec.name) < 0) sec.lines = [];
+    if (sec.name === '最近 log') {
+      sec.lines = sec.lines.filter(function (l, i) { return i === 0 || tagRe.test(l); });
+    }
+    sec.lines = sec.lines.map(function (l) { return redactLogLine(l, installId); });
+  });
+  const join = function () {
+    return sections.map(function (sec) { return sec.lines.join('\n').trim(); })
+      .filter(function (t) { return t; }).join('\n\n');
+  };
+  // 各段上限：保留段落標題與最新的行，較舊的行省略
+  sections.forEach(function (sec) {
+    const budget = PUBLIC_LOG_BUDGET[sec.name];
+    if (budget && sec.lines.length) trimOldest(sec, budget);
+  });
+  const out = join();
+  return out.length > MAX_PUBLIC_LOG_CHARS ? out.slice(0, MAX_PUBLIC_LOG_CHARS) + '\n（以下省略）' : out;
+}
+
+// 保留第一行（段落標題）與最新的行，使總長不超過 budget
+function trimOldest(sec, budget) {
+  const head = sec.lines[0];
+  const body = sec.lines.slice(1);
+  const kept = [];
+  let len = head.length;
+  for (let i = body.length - 1; i >= 0; i--) {
+    if (len + body[i].length + 1 > budget) break;
+    len += body[i].length + 1;
+    kept.unshift(body[i]);
+  }
+  const dropped = body.length - kept.length;
+  sec.lines = [head].concat(dropped ? ['（較舊的 ' + dropped + ' 行已省略）'] : [], kept);
+}
+
+// 遮蔽可能透露觀看紀錄或身分的值
+function redactLogLine(line, installId) {
+  let t = line;
+  if (installId && installId.length >= 6) t = t.split(installId).join('<安裝ID>');
+  return t
+    .replace(/BV[0-9A-Za-z]{10}/g, 'BV<遮蔽>')
+    // 5 位數以上才遮蔽，避免誤遮編碼字串 av01
+    .replace(/\b(av|ep|ss|md)\d{5,}/gi, '$1<遮蔽>')
+    // 欄位名可有前綴（startCid、last_play_cid、historyCid）
+    .replace(/([A-Za-z_]*(?:cid|aid|mid|uid|oid|room_?id|season_?id|ep_?id|bvid))\s*[=:]\s*[^\s,)]+/gi,
+      '$1=<遮蔽>')
+    // 短名稱要完整單字，避免誤遮 progress= 之類
+    .replace(/(?<![A-Za-z0-9_])(ep|ss|md|avid|season|key)\s*[=:]\s*[^\s,)]+/gi, '$1=<遮蔽>')
+    .replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, '$1?<遮蔽>')
+    .replace(/\d{7,}_[0-9a-z]+/g, '<遮蔽>')
+    // 不遮小數（例如解碼器幀率 127.43703703703703）
+    .replace(/(?<!\d\.)(?<!\d)\d{7,}(?!\.\d)(?!\d)/g, '<遮蔽>');
 }
 
 function githubHeaders(token) {
@@ -182,7 +300,8 @@ function commentIssue(repo, num, id, d, token) {
   const body = [
     '回報者回覆（回報 ' + id + '，版本 ' + s(d.version) + '）',
     '',
-    desc ? '~~~~text\n' + desc + '\n~~~~' : '（未填寫）'
+    desc ? '~~~~text\n' + desc + '\n~~~~' : '（未填寫）',
+    publicLogBlock(d)
   ].join('\n');
   const res = UrlFetchApp.fetch(
     'https://api.github.com/repos/' + repo + '/issues/' + num + '/comments', {

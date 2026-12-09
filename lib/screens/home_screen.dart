@@ -146,9 +146,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final crashSection = CrashReportService.format(crash);
       // 已設定「閃退自動回報」：不詢問直接寄出；寄送失敗時改顯示對話框
       if (SettingsService.crashAutoReport && ReportSendService.enabled) {
+        // 自動回報不公開日誌（開關的說明只提到寄給開發者）
         final result = await sendErrorReport(
           category: ReportCategory.crash,
           crashSection: crashSection,
+          publicLog: false,
         );
         if (result.ok) {
           SettingsService.toast(null, '已自動回報上次閃退（編號 ${result.id}）');

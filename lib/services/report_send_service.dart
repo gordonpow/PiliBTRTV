@@ -221,6 +221,7 @@ class ReportSendService {
     String? reportId,
     String? categoryLabel,
     String? description,
+    bool publicLog = true,
   }) async {
     final id = reportId ?? newReportId();
     final client = http.Client();
@@ -234,9 +235,12 @@ class ReportSendService {
         'device': dev['device'] ?? '',
         'android': dev['android'] ?? '',
         'report': truncateReportBytes(report),
-        // 回報腳本據此在 GitHub 開 issue（只放描述、類型、版本與裝置型號，
-        // 診斷報告與安裝 ID 只寄信）
+        // 回報腳本據此在 GitHub 開 issue（描述、類型、版本與裝置型號）
         'publicIssue': true,
+        // 診斷報告也公開到 issue：腳本只留診斷用的 log 行，並遮蔽影片編號、cid、
+        // MID、網址參數與安裝 ID（btr.34 起；完整報告與安裝 ID 仍只寄信）。
+        // 閃退自動回報不公開：使用者開啟該開關時同意的是寄信
+        'publicLog': publicLog,
         'description': description ?? '',
       });
       final uri = Uri.parse(kReportScriptUrl);
