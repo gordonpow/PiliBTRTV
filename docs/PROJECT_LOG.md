@@ -581,3 +581,39 @@
 |---|---|
 | 請求 | 全部處理（未 commit 的排版差異、img/ 與其他未追蹤檔案） |
 | 結果 | `0d086c0` 移除誤 commit 的 `img/沒反應.jpg`，`.gitignore` 排除 `/img/`、`/log/`；`e492e72` `btr_config.dart`、`app_restart.dart` 排版；`d8f72d1` `.gitignore` 排除 `docs/work` 的 diff.patch、子代理提示與輸出、agy log、宣傳影片素材，補上 `feedback-1111/spec-review.md`。工作目錄已乾淨，皆已 push |
+
+### 2026-12-10：修正 #92（播放中進螢幕保護、1080P 開頭畫面停住，未 commit）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 幫我解決 issue 問題 |
+| 結果 | 開啟中的 issue：#85、#83、#82、#73、#67 都在等使用者回覆；#90、#91 沒有描述，日誌只寄到 Gmail；只處理 #92（Sony BRAVIA，btr.33）。(1) 螢幕保護：自動播下一部影片時用 pushReplacement，舊頁 dispose 時呼叫 `WakelockPlus.disable()` 會關掉新頁的常亮。新增 `lib/services/screen_awake.dart` 計算持有常亮的頁數，最後一頁離開才關閉，回到前景時重新開啟；`player_screen.dart`、`live_player_screen.dart` 改用它。(2) 畫面停住：`_stallTick` 加 `_checkFrozenVideo`。`FrozenVideoDetector`（`playback_perf.dart`）連續 3 次取樣（每 2 秒）已繪影格沒有增加、位置卻前進時，用同畫質、同編碼、目前位置重新載入，每個 cid 最多 2 次；tunneling、App 不在前景、取不到即時計數時不判斷。`PlayerStats.java` 新增 `renderedLive`。Sonnet 審查採用 3 項：只用即時影格計數、排除背景、`ScreenAwake.release()` 移到 dispose 最前面。`flutter analyze` 無問題，359 項測試通過；x86_64 release 已安裝到 TV 模擬器。未實機驗證 |
+
+### 2026-12-10：把回報日誌同步到 issue
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 把 report-8L4ZXN、report-4S3G4Y、report-3HCMHT 的日誌同步到 issue |
+| 結果 | repo 是公開的，日誌裡的影片 BV 號、cid 與縮圖檔名先遮蔽，全文放在留言的折疊區塊。#92 留言附 3HCMHT 日誌與分析：AV1 1080P（`c2.mtk.av1.decoder`）開播後只繪出 4 個影格就停住，切換畫質後由既有偵測改用 AVC 才正常。#91 附 4S3G4Y 日誌，內容與 #92 幾乎相同，視為同一個問題。`report-8L4ZXN.txt` 不在 Downloads，#90 未同步 |
+
+### 2026-12-10：同步 8L4ZXN 日誌到 #90、停住第 2 次改用其他編碼
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | report-8L4ZXN 下載完成，同步到 issue |
+| 結果 | #90 留言附遮蔽後的日誌與分析：AV1 1080P 畫面停住重複 4 次（`rendered=4`／`5`，最長 30 秒），相容畫面模式也會發生；另有 `ERROR_CODE_IO_BAD_HTTP_STATUS` 與上游 HTTP 403／567。依此調整 `_checkFrozenVideo`：第 1 次同編碼重載，第 2 次用 `nextStallCodec` 改用下一個編碼。analyze 無問題、測試通過，x86_64 release 已重新安裝到 TV 模擬器。未 commit、未實機驗證 |
+
+### 2026-12-10：之後的回報自動把日誌同步到 GitHub issue（未 commit、腳本未部署）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 之後使用者回報問題時，GitHub issue 要同步 log |
+| 決定 | App 原本告知「診斷報告不會公開」，repo 是公開的；使用者選「遮蔽後公開＋改 App 說明」，只對新版送出的回報生效 |
+| 結果 | App：`ReportSendService.send` 送 `publicLog`（預設 true）；閃退自動回報送 false（開關說明只提寄信）。`error_report_dialog.dart` 加「報告會公開在 GitHub issue：只保留診斷用的紀錄，並遮蔽影片編號、UID 與安裝 ID」，「不包含」移除「觀看紀錄」（log 本來就有影片編號）；`phone_feedback_page.dart` 兩處告知同步修改。Apps Script v4：`publicLogBlock` 在 issue 內文或回覆留言附折疊日誌；段落白名單（上次閃退、App、設定摘要、播放效能、最近 log），「最近 log」只留行首白名單標籤的行，App 截斷標記之後的行也當 log 過濾；遮蔽 BV、av／ep／ss、cid 類欄位（含 startCid 等前綴）、MID、網址參數、7 位數以上整數、安裝 ID；各段保留最新行（約 3.2 萬字）。Sonnet 隱私審查採用 6 項（ep= 未遮、駝峰欄位、長數字邊界、段落白名單、截斷、標籤錨定行首、自動回報不公開），不採用 CDN 節點 host 與垃圾填充（低風險）。node 測試 3 份真實日誌無 BV／cid 外洩；analyze 無問題、359 項測試通過。需要使用者把 `apps_script.gs` 貼到 Apps Script 並部署新版本 |
+
+### 2026-12-10：發布 v1.2.2-btr.34
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 幫我發布 |
+| 結果 | 開 issue #93（回報日誌同步）。commit `70964eb`（#92 螢幕保護）、`e88fff3`（#92 畫面停住重新載入）、`66caa89`（#93 回報日誌遮蔽後公開、腳本 v4）、版本 `1.2.2-btr.34+38`、發布說明 `docs/work/release-btr.34/release-notes-btr.34.md`。`flutter analyze` 無問題、359 項測試通過；versionCode 2038／1038，`libapp.so` 內含 `v1.2.2-btr.34`，arm64-v8a 39.6MB、armeabi-v7a 33.1MB，簽章 `17fcf8ed…`；x86_64 已裝到 TV 模擬器。已 push，GitHub Release v1.2.2-btr.34 已發布，F-Droid workflow 成功（build、deploy）。以 `/reply 3HCMHT resolved` 回覆 #92，同步成功；#92、#93 已關閉。Apps Script v4 待使用者部署；功能面未經實機驗證 |
