@@ -140,6 +140,10 @@ mixin PlayerStateMixin on State<PlayerScreen> {
   Timer? stallTimer;
   DateTime? bufferingSince;
   final Set<String> stallTriedCodecs = {};
+  // 畫面停住偵測（聲音繼續、已繪影格不增加，#92）與本 cid 已自動重新載入次數
+  final FrozenVideoDetector frozenDetector = FrozenVideoDetector();
+  int frozenReloads = 0;
+  bool frozenGiveUpLogged = false;
   // 網路不足偵測：重新緩衝起點、已因網路降過的畫質、是否已記錄過提示
   final List<DateTime> rebufferStarts = [];
 

@@ -281,3 +281,59 @@ int? nonHdrFallbackQn(Iterable<int> available, int current) {
   }
   return best;
 }
+
+/// 畫面停住判定門檻：連續幾次取樣（每 2 秒）已繪影格沒有增加、位置卻前進
+const int kFrozenVideoTicks = 3;
+
+/// 畫面停住後，同一部影片（cid）最多自動重新載入幾次
+const int kFrozenVideoMaxReloads = 2;
+
+/// 偵測「聲音繼續、畫面停住」：解碼器不再輸出影格，但音訊時鐘讓播放位置繼續前進。
+/// 原生狀態仍是 READY，[isDecoderStall] 抓不到。
+class FrozenVideoDetector {
+  int _lastRendered = -1;
+  int _lastPosMs = -1;
+  int _ticks = 0;
+
+  void reset() {
+    _lastRendered = -1;
+    _lastPosMs = -1;
+    _ticks = 0;
+  }
+
+  /// 每次取樣呼叫一次。[playing]：使用者想播放、原生狀態 READY、非 tunneling。
+  /// [rendered] 為累計已繪影格（取不到為負數）。
+  /// 連續 [kFrozenVideoTicks] 次影格不增加且位置前進至少 1 秒時回傳 true，並重新起算。
+  bool update({
+    required bool playing,
+    required int rendered,
+    required int positionMs,
+  }) {
+    if (!playing || rendered < 0) {
+      reset();
+      return false;
+    }
+    final frozen =
+        _lastRendered >= 0 &&
+        rendered == _lastRendered &&
+        positionMs - _lastPosMs >= 1000;
+    _lastRendered = rendered;
+    _lastPosMs = positionMs;
+    if (!frozen) {
+      _ticks = 0;
+      return false;
+    }
+    if (++_ticks < kFrozenVideoTicks) return false;
+    _ticks = 0;
+    return true;
+  }
+}
+
+/// codecs 字串（例如 `avc1.640032`、`hev1…`、`av01…`）對應的編碼；認不得回 null
+VideoCodec? codecFamilyOf(String codecs) {
+  final c = codecs.toLowerCase();
+  if (c.startsWith('av01') || c.startsWith('av1')) return VideoCodec.av1;
+  if (c.startsWith('hev') || c.startsWith('hvc')) return VideoCodec.hevc;
+  if (c.startsWith('avc')) return VideoCodec.avc;
+  return null;
+}

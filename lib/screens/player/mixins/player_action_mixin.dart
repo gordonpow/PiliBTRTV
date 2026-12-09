@@ -1329,6 +1329,8 @@ mixin PlayerActionMixin on PlayerStateMixin {
       perfTracker.resetForVideo();
       perfCid = cid;
       stallTriedCodecs.clear();
+      frozenReloads = 0;
+      frozenGiveUpLogged = false;
       rebufferStarts.clear();
       netDowngradeTried.clear();
       netStarveNotified = false;
@@ -1351,6 +1353,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
     );
     stallTimer?.cancel();
     bufferingSince = null;
+    frozenDetector.reset();
     statsStartedAt = DateTime.now();
     stallTimer = Timer.periodic(
       const Duration(seconds: 2),
@@ -1365,6 +1368,7 @@ mixin PlayerActionMixin on PlayerStateMixin {
     if (s == null || !mounted || gen != perfGen) return;
 
     final state = (s['playbackState'] as num?)?.toInt();
+    if (await _checkFrozenVideo(s, state)) return;
     if (state == 2) {
       if (bufferingSince == null) {
         final now = DateTime.now();
@@ -1452,6 +1456,59 @@ mixin PlayerActionMixin on PlayerStateMixin {
     // 同時記下目標家族：forceCodec 找不到時 API 可能又回原編碼，避免重載迴圈
     stallTriedCodecs.add(next.prefix);
     await _reloadWithCodec(next, resume: lastPlaybackPosition);
+  }
+
+  /// 聲音繼續但畫面停住（#92，Sony BRAVIA 1080P 開播後數秒）：位置前進、原生狀態 READY，
+  /// 但已繪影格不再增加。以同畫質、同編碼、同位置重新載入（等同使用者切換畫質再切回）。
+  /// 回傳 true 表示已處理，本次取樣不再做其他判斷。
+  Future<bool> _checkFrozenVideo(Map<String, dynamic> s, int? state) async {
+    final c = videoController;
+    if (c == null) return false;
+    final busy =
+        isLoading || stallSwitching || isFallingBackToAvc || perfDowngrading;
+    // tunneling 模式的影格計數不可靠，不判斷
+    final playing =
+        !busy &&
+        s['playWhenReady'] == true &&
+        state == 3 &&
+        s['tunnelingActive'] != true &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    // 只用即時計數；退回值是固定的，會誤判。App 在背景或螢幕保護時 surface 被銷毀，
+    // 影格也不會增加，不判斷
+    final rendered = s['renderedLive'] == true
+        ? (s['renderedTotal'] as num?)?.toInt() ?? -1
+        : -1;
+    final frozen = frozenDetector.update(
+      playing: playing,
+      rendered: rendered,
+      positionMs: c.value.position.inMilliseconds,
+    );
+    if (!frozen) return false;
+    if (frozenReloads >= kFrozenVideoMaxReloads) {
+      if (!frozenGiveUpLogged) {
+        frozenGiveUpLogged = true;
+        PerfLog.add(
+          '畫面停住 已重新載入 $frozenReloads 次仍發生，不再處理 qn=$currentQuality codec=$currentCodec',
+        );
+      }
+      return false;
+    }
+    frozenReloads++;
+    PerfLog.add(
+      '畫面停住 已繪影格停在 $rendered qn=$currentQuality codec=$currentCodec '
+      'pos=${c.value.position.inSeconds}s 重新載入 第 $frozenReloads 次'
+      '${frozenReloads >= 2 ? '（改用其他編碼）' : ''}',
+    );
+    showZhToast(msg: '畫面停住，重新載入中', toastLength: Toast.LENGTH_SHORT);
+    // 第 1 次同編碼重載；第 2 次改用下一個編碼（#90：AV1 硬體解碼器反覆停住）
+    VideoCodec? codec = codecFamilyOf(currentCodec);
+    if (frozenReloads >= 2 && codec != null) {
+      stallTriedCodecs.add(codec.prefix);
+      codec = nextStallCodec(currentCodec, stallTriedCodecs) ?? codec;
+      stallTriedCodecs.add(codec.prefix);
+    }
+    await _reloadWithCodec(codec, qn: currentQuality, resume: c.value.position);
+    return true;
   }
 
   /// 網路不足：高於 1080P 時自動降一級畫質（每個畫質每部影片最多一次）。

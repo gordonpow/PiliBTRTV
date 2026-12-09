@@ -309,4 +309,50 @@ void networkStarvedTests() {
       expect(d(btrActive: false), NetStarveAction.lowerQuality);
     });
   });
+
+  group('FrozenVideoDetector', () {
+    test('影格不增加、位置前進，連續 3 次才判定，判定後重新起算', () {
+      final d = FrozenVideoDetector();
+      expect(d.update(playing: true, rendered: 100, positionMs: 0), isFalse);
+      expect(d.update(playing: true, rendered: 100, positionMs: 2000), isFalse);
+      expect(d.update(playing: true, rendered: 100, positionMs: 4000), isFalse);
+      expect(d.update(playing: true, rendered: 100, positionMs: 6000), isTrue);
+      expect(d.update(playing: true, rendered: 100, positionMs: 8000), isFalse);
+    });
+    test('影格有增加就不算', () {
+      final d = FrozenVideoDetector();
+      var r = 0;
+      for (var i = 0; i < 6; i++) {
+        r += 50;
+        expect(
+          d.update(playing: true, rendered: r, positionMs: i * 2000),
+          isFalse,
+        );
+      }
+    });
+    test('位置沒前進（卡住而非只有畫面停）不算', () {
+      final d = FrozenVideoDetector();
+      for (var i = 0; i < 6; i++) {
+        expect(
+          d.update(playing: true, rendered: 10, positionMs: 5000),
+          isFalse,
+        );
+      }
+    });
+    test('暫停或取不到影格數時重新起算', () {
+      final d = FrozenVideoDetector();
+      d.update(playing: true, rendered: 10, positionMs: 0);
+      d.update(playing: true, rendered: 10, positionMs: 2000);
+      d.update(playing: false, rendered: 10, positionMs: 4000);
+      expect(d.update(playing: true, rendered: 10, positionMs: 6000), isFalse);
+      expect(d.update(playing: true, rendered: -1, positionMs: 8000), isFalse);
+    });
+  });
+
+  test('codecFamilyOf', () {
+    expect(codecFamilyOf('avc1.640032'), VideoCodec.avc);
+    expect(codecFamilyOf('hev1.1.6.L120.90'), VideoCodec.hevc);
+    expect(codecFamilyOf('av01.0.08M.08'), VideoCodec.av1);
+    expect(codecFamilyOf(''), isNull);
+  });
 }

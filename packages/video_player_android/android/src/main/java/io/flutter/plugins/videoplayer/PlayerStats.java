@@ -281,6 +281,8 @@ public final class PlayerStats {
       m.put("inputFps", (double) inputFps);
       m.put("droppedTotal", droppedTotal);
       m.put("renderedTotal", rendered >= 0 ? rendered : renderedTotal);
+      // 是否為即時計數；退回的 renderedTotal 是固定值，不能拿來判斷畫面停住
+      m.put("renderedLive", rendered >= 0);
       m.put(
           "frameOffsetAvgUs",
           frameOffsetCount > 0 ? (double) frameOffsetSumUs / frameOffsetCount : 0.0);
