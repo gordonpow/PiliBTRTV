@@ -9,7 +9,6 @@ import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart'
     show VideoPlayerPlatform;
-import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api/live_api.dart';
@@ -21,6 +20,7 @@ import '../../services/live/live_timeshift.dart';
 import '../../services/live_socket_service.dart';
 import '../../services/memory_budget.dart';
 import '../../services/settings_service.dart';
+import '../../services/screen_awake.dart';
 import '../../widgets/time_display.dart';
 import '../home/settings/widgets/tv_menu_dialog.dart';
 import 'widgets/live_chat_panel.dart';
@@ -185,7 +185,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
     _realRoomId = widget.roomId; // Default
     // _danmakuController will be set by DanmakuScreen
     WidgetsBinding.instance.addObserver(this);
-    WakelockPlus.enable();
+    ScreenAwake.acquire();
     _showChat = SettingsService.liveChatVisible;
     _chatPopup = SettingsService.liveChatStyle != 'list';
     _chatOnLeft = SettingsService.liveChatSide != 'right';
@@ -254,7 +254,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
 
   @override
   void dispose() {
-    WakelockPlus.disable();
+    ScreenAwake.release();
     WidgetsBinding.instance.removeObserver(this);
     _playerGen++; // 讓進行中的初始化失效
     _msgSub?.cancel();
@@ -289,6 +289,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
       _controller?.pause();
     } else if (state == AppLifecycleState.resumed) {
       _appInBackground = false;
+      ScreenAwake.reapply();
       if (_tsActive) {
         // 時移模式：只在未暫停時從原位置繼續，不重新連線
         if (!_userPaused) _tsResumePlay();

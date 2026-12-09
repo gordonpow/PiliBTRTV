@@ -4,11 +4,11 @@ import '../../services/prefetch_service.dart';
 import 'package:bili_tv_app/widgets/zh_material.dart';
 import 'package:flutter/services.dart';
 import 'package:canvas_danmaku/canvas_danmaku.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../core/plugin/plugin_types.dart';
 import '../../models/video.dart';
 import '../../services/settings_service.dart';
 import '../../services/card_preview_service.dart';
+import '../../services/screen_awake.dart';
 import 'widgets/video_layer.dart';
 import 'widgets/danmaku_layer.dart';
 import 'widgets/subtitle_layer.dart';
@@ -75,7 +75,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     SystemChannels.textInput.invokeMethod('TextInput.hide');
     WidgetsBinding.instance.addObserver(this);
     // 保持螢幕常亮，防止電視待機
-    WakelockPlus.enable();
+    ScreenAwake.acquire();
     loadSettings();
     initializePlayer();
   }
@@ -87,11 +87,15 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
       reportPlaybackProgress();
+    } else if (state == AppLifecycleState.resumed) {
+      ScreenAwake.reapply();
     }
   }
 
   @override
   void dispose() {
+    // 恢復螢幕休眠（最後一個播放頁離開才關閉，見 ScreenAwake）；放最前面，後面丟例外也不會漏掉
+    ScreenAwake.release();
     PlayerScreen.activeCount--;
     if (PlayerScreen.activeCount <= 0) SettingsService.clearNativeViewActive();
     ContentTranslator.instance.changes.removeListener(onTranslatorChanged);
@@ -99,8 +103,6 @@ class _PlayerScreenState extends State<PlayerScreen>
     // 接手了但還沒用到的暖機播放器要釋放
     warmPlayback?.controller.dispose();
     warmPlayback = null;
-    // 恢復螢幕休眠
-    WakelockPlus.disable();
     WidgetsBinding.instance.removeObserver(this);
     hideTimer?.cancel();
     cancelDanmakuHold();
