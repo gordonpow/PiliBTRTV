@@ -6,6 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   networkStarvedTests();
+  test('closestQn：沒有目標畫質時選不超過目標的最高畫質', () {
+    expect(closestQn([64, 32, 16], 80), 64);
+    expect(closestQn([16, 64, 32], 80), 64);
+    expect(closestQn([116, 112, 80, 64], 120), 116);
+    expect(closestQn([80, 64], 32), 64);
+    expect(closestQn([80, 64, 16], 32), 16);
+    expect(closestQn(<int>[], 80), isNull);
+  });
   test('dropRate', () {
     expect(dropRate(30, 60, 10), closeTo(0.05, 1e-9));
     expect(dropRate(0, 60, 10), 0);

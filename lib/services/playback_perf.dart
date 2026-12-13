@@ -155,6 +155,22 @@ List<String> autoCodecOrder({
   return const ['av1', 'hevc', 'avc'];
 }
 
+/// 目標畫質不在 DASH 串流清單時，改用的畫質：不超過目標的最高畫質；
+/// 全部都高於目標時取最低的。清單為空回傳 null。
+/// （例：目標 1080P＝80，影片最高 720P → 回傳 64，不是 16）
+int? closestQn(Iterable<int> available, int target) {
+  int? below;
+  int? above;
+  for (final q in available) {
+    if (q <= target) {
+      if (below == null || q > below) below = q;
+    } else {
+      if (above == null || q < above) above = q;
+    }
+  }
+  return below ?? above;
+}
+
 /// 是否為 4K 高幀率串流：高 >= 2160 且（fps > 30 或 fps 解析不到＝0，視為高幀率）
 bool is4kHighFps({required int height, required double fps}) =>
     height >= 2160 && (fps > 30 || fps <= 0);

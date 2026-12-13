@@ -246,13 +246,10 @@ class PlaybackApi {
               final targetQn = qn;
               var candidateVideos = videosByQuality[targetQn];
               if (candidateVideos == null || candidateVideos.isEmpty) {
-                final sortedQualities = videosByQuality.keys.toList()
-                  ..sort(
-                    (a, b) =>
-                        (b - targetQn).abs().compareTo((a - targetQn).abs()),
-                  );
-                if (sortedQualities.isNotEmpty) {
-                  candidateVideos = videosByQuality[sortedQualities.first];
+                // 原本依距離由遠到近排序，影片沒有目標畫質時會選到最低畫質（如 360P）
+                final fallbackQn = closestQn(videosByQuality.keys, targetQn);
+                if (fallbackQn != null) {
+                  candidateVideos = videosByQuality[fallbackQn];
                 }
               }
               candidateVideos ??= videos;
