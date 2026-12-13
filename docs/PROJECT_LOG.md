@@ -617,3 +617,17 @@
 |---|---|
 | 請求 | 幫我發布 |
 | 結果 | 開 issue #93（回報日誌同步）。commit `70964eb`（#92 螢幕保護）、`e88fff3`（#92 畫面停住重新載入）、`66caa89`（#93 回報日誌遮蔽後公開、腳本 v4）、版本 `1.2.2-btr.34+38`、發布說明 `docs/work/release-btr.34/release-notes-btr.34.md`。`flutter analyze` 無問題、359 項測試通過；versionCode 2038／1038，`libapp.so` 內含 `v1.2.2-btr.34`，arm64-v8a 39.6MB、armeabi-v7a 33.1MB，簽章 `17fcf8ed…`；x86_64 已裝到 TV 模擬器。已 push，GitHub Release v1.2.2-btr.34 已發布，F-Droid workflow 成功（build、deploy）。以 `/reply 3HCMHT resolved` 回覆 #92，同步成功；#92、#93 已關閉。Apps Script v4 待使用者部署；功能面未經實機驗證 |
+
+### 2026-12-13：分析回報 Q6LYFL、RXSCAY（螢幕保護、自動降到最低畫質，未 commit）
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 使用者轉述：1. 自動播放下一部影片時電視進入螢幕保護；2. 有些影片會自己調到最低畫質 |
+| 結果 | 開 issue #97。畫質：Q6LYFL 日誌中最高只有 720P 的影片開播選到 `qn=16`，原因是 `playback_api.dart` 找最接近畫質時排序方向寫反（上游原有）。新增 `closestQn()`（`playback_perf.dart`）選不超過目標的最高畫質，附單元測試。`flutter analyze` 無問題，`playback_perf_test.dart` 47 項通過；x64 已裝到 TV 模擬器，功能面待使用者測試；未做獨立審查（低風險）。螢幕保護：btr.34 已修（`70964eb`，常亮計數），程式碼中沒有其他關閉常亮的路徑，需確認使用者是否已更新到 btr.34。Q6LYFL 另有一次 ANR（GPU hang，stuck fence，Google TV Streamer），未處理 |
+
+### 2026-12-13：發布 v1.2.2-btr.35
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | commit 並發布新版 |
+| 結果 | commit `08ac5c8`（#97 最低畫質）、`3989632`（版本 `1.2.2-btr.35+39`）、`c2c3f6f`（發布說明 `docs/work/release-btr.35/release-notes-btr.35.md`）。`flutter analyze` 無問題、360 項測試通過；versionCode 2039／1039，`libapp.so` 內含 `v1.2.2-btr.35`，arm64-v8a 39.6MB、armeabi-v7a 33.1MB，簽章 `17fcf8ed…`。已 push，GitHub Release v1.2.2-btr.35 已發布，F-Droid workflow 成功且 index 已有 btr.35。#97 已關閉；尚未用 `/reply` 回覆 Q6LYFL。功能面未經實機驗證 |
