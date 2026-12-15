@@ -631,3 +631,17 @@
 |---|---|
 | 請求 | commit 並發布新版 |
 | 結果 | commit `08ac5c8`（#97 最低畫質）、`3989632`（版本 `1.2.2-btr.35+39`）、`c2c3f6f`（發布說明 `docs/work/release-btr.35/release-notes-btr.35.md`）。`flutter analyze` 無問題、360 項測試通過；versionCode 2039／1039，`libapp.so` 內含 `v1.2.2-btr.35`，arm64-v8a 39.6MB、armeabi-v7a 33.1MB，簽章 `17fcf8ed…`。已 push，GitHub Release v1.2.2-btr.35 已發布，F-Droid workflow 成功且 index 已有 btr.35。#97 已關閉；尚未用 `/reply` 回覆 Q6LYFL。功能面未經實機驗證 |
+
+### 2026-12-15：回報 6CL8QY（ANR）修正與安裝 CodeGraph
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | 1. 建置 colbymchenry/codegraph；2. 修復 report-6CL8QY |
+| 結果 | CodeGraph：`npm i -g @colbymchenry/codegraph`（1.6.7），`codegraph install --target=claude --location=global --no-permissions` 註冊 MCP（安裝程式也在全域 CLAUDE.md 加了 CodeGraph 段落），`codegraph init` 索引 288 個檔案；`.gitignore` 加入 `.codegraph/`。6CL8QY（btr.35，Google TV Streamer，原生畫面模式＋Impeller）：開播 4K AV1 約 30 秒後 ANR，主執行緒卡在 `FlutterImageView.acquireLatestImage` 的 `Fence::waitForever`，與 #95（Q6LYFL）相同。修正：`CrashReportService.isNativeViewCrash` 也接受 ANR（`"main"` 執行緒堆疊含 `FlutterImageView.acquireLatestImage`），下次啟動自動改相容模式並提示，新增 3 項測試。`flutter analyze` 無問題、`report_fixes_1207_test.dart` 12 項通過；未做獨立審查（低風險）。#98 留言分析與 `/reply 6CL8QY in_progress`（手動改相容的步驟）。未 commit、未實機驗證 |
+
+### 2026-12-15：發布 v1.2.2-btr.36
+
+| 項目 | 內容 |
+|---|---|
+| 請求 | commit 並發布新版 |
+| 結果 | commit `25ff74f`（#98 原生模式 ANR 自動改相容）、`70350bf`（忽略 `.codegraph/`）、`6084eaf`（版本 `1.2.2-btr.36+40`）、`9f36dcb`（發布說明 `docs/work/release-btr.36/release-notes-btr.36.md`）。363 項測試通過；versionCode 2040／1040，`libapp.so` 內含 `v1.2.2-btr.36`，arm64-v8a 39.6MB、armeabi-v7a 33.1MB，簽章 `17fcf8ed…`。第一次 push 因遠端有 `/reply` Action 的 commit 被拒，release 的 tag 先建在遠端舊 main，rebase 後 push 並把 tag 移到新 HEAD。GitHub Release v1.2.2-btr.36 已發布，已觸發 F-Droid workflow。功能面未經實機驗證 |
