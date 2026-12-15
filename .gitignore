@@ -65,3 +65,6 @@ docs/work/**/review*.md
 docs/work/**/*.agy.log
 # 宣傳影片素材（大型二進位檔）
 docs/work/promo-video/
+
+# CodeGraph 本機索引
+.codegraph/
