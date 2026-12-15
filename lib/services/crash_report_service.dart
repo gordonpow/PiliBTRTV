@@ -32,10 +32,12 @@ class CrashReportService {
     int? nativeViewActiveAt,
   ) {
     if (crash == null || nativeViewActiveAt == null) return false;
-    if (crash['reason']?.toString() != 'native') return false;
+    final reason = crash['reason']?.toString();
+    if (reason != 'native' && reason != 'anr') return false;
     final ts = crash['timestamp'];
     if (ts is! num || ts.toInt() < nativeViewActiveAt) return false;
     final trace = crash['trace']?.toString() ?? '';
+    if (reason == 'anr') return isNativeViewAnr(trace);
     // Android 12 以下沒有 tombstone 堆疊：只能依「原生模式播放中原生崩潰」判斷
     if (trace.trim().isEmpty) return true;
     final top = trace
@@ -43,6 +45,24 @@ class CrashReportService {
         .map((l) => l.trim())
         .firstWhere((l) => l.startsWith('#00'), orElse: () => '');
     return top.contains('libflutter.so');
+  }
+
+  /// ANR 時主執行緒是否卡在原生畫面模式的疊加圖層取圖。
+  ///
+  /// 原生模式（platformView 的 hybrid composition）每幀結束時在主執行緒
+  /// `FlutterImageView.acquireLatestImage` 等 GPU fence；部分裝置（Google TV
+  /// Streamer）fence 不會完成，主執行緒永久卡住而 ANR（回報 Q6LYFL、6CL8QY）。
+  /// 只看 `"main"` 執行緒的堆疊，避免其他執行緒的同名 frame 誤判。
+  static bool isNativeViewAnr(String trace) {
+    final lines = trace.split('\n');
+    final start = lines.indexWhere((l) => l.startsWith('"main" '));
+    if (start < 0) return false;
+    for (var i = start + 1; i < lines.length; i++) {
+      final line = lines[i];
+      if (line.startsWith('"')) break; // 下一個執行緒
+      if (line.contains('FlutterImageView.acquireLatestImage')) return true;
+    }
+    return false;
   }
 
   /// 上次執行留下的原生模式播放標記（[captureNativeViewMark] 取出）

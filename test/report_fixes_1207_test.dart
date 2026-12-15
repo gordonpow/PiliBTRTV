@@ -32,7 +32,49 @@ void main() {
 
     test('非原生崩潰', () {
       expect(
-        CrashReportService.isNativeViewCrash(crash(reason: 'anr'), 1000),
+        CrashReportService.isNativeViewCrash(crash(reason: 'java'), 1000),
+        isFalse,
+      );
+    });
+
+    const anrStuck =
+        '"main" prio=5 tid=1 Native\n'
+        '  native: #03 pc 000389c5  /system/lib/libui.so (android::Fence::waitForever+260)\n'
+        '  at android.media.ImageReader.acquireLatestImage(ImageReader.java:541)\n'
+        '  at io.flutter.embedding.android.FlutterImageView.acquireLatestImage(SourceFile:9)\n'
+        '  at io.flutter.plugin.platform.PlatformViewsController.finishFrame(SourceFile:44)\n'
+        '"ReferenceQueueDaemon" daemon prio=5 tid=10 Waiting\n';
+
+    test('ANR：主執行緒卡在原生模式疊加圖層取圖（6CL8QY）', () {
+      expect(
+        CrashReportService.isNativeViewCrash(
+          crash(reason: 'anr', t: anrStuck),
+          1000,
+        ),
+        isTrue,
+      );
+    });
+
+    test('ANR：主執行緒在其他地方', () {
+      expect(
+        CrashReportService.isNativeViewCrash(
+          crash(
+            reason: 'anr',
+            t:
+                '"main" prio=5 tid=1 Runnable\n'
+                '  at android.os.MessageQueue.nativePollOnce(Native method)\n'
+                '"RenderThread" prio=5 tid=20 Native\n'
+                '  at io.flutter.embedding.android.FlutterImageView.acquireLatestImage(SourceFile:9)\n',
+          ),
+          1000,
+        ),
+        isFalse,
+      );
+    });
+
+    test('ANR：沒有堆疊不判定', () {
+      expect(
+        CrashReportService.isNativeViewCrash(crash(reason: 'anr', t: ''), 1000),
         isFalse,
       );
     });
